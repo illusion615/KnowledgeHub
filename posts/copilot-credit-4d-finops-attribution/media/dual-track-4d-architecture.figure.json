@@ -1,0 +1,196 @@
+{
+  "version": 2,
+  "type": "architecture",
+  "title": {
+    "zh": "Copilot Credit 双轨异步采集、中心 Dataverse 六表与 CMR 四维实时呈现架构",
+    "en": "Copilot Credit Dual-Track Async Ingestion, Central Dataverse 6-Table Hub & CMR 4D Live Runtime"
+  },
+  "layout": {
+    "direction": "down",
+    "width": 1440,
+    "marginX": 36,
+    "marginY": 24,
+    "nodeWidth": 390,
+    "nodeHeight": 96,
+    "rowGap": 26,
+    "groupGap": 26,
+    "groupPadding": 22,
+    "groupTitleHeight": 46,
+    "showTitle": false,
+    "showCanvas": false
+  },
+  "groups": [
+    {
+      "id": "cc-source-plane",
+      "order": 0,
+      "columns": 3,
+      "label": {
+        "zh": "1. 上游数据源层 · 异步批处理采集区（Track 1 官方 T+1 账单 · Track 2 子环境转录与 Graph 身份）",
+        "en": "1. Upstream Data Sources · Async Batch Zone (Track 1 Official T+1 Billing · Track 2 Transcripts & Graph)"
+      }
+    },
+    {
+      "id": "cc-hub-plane",
+      "order": 1,
+      "columns": 3,
+      "label": {
+        "zh": "2. 中心存储与双轨治理底座 · Host Dataverse（Solution: CopilotCreditAnalysisDashboard · 前缀 cc_）",
+        "en": "2. Central Storage & Dual-Track Hub · Host Dataverse (Solution: CopilotCreditAnalysisDashboard · Prefix cc_)"
+      }
+    },
+    {
+      "id": "cc-cmr-plane",
+      "order": 2,
+      "columns": 3,
+      "label": {
+        "zh": "3. 实时在线查询与分账呈现层 · Copilot Managed Runtime App（@microsoft/cmr-apps + SSO 连接器）",
+        "en": "3. Real-Time Query & Chargeback Plane · Copilot Managed Runtime App (@microsoft/cmr-apps + SSO Connector)"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "src-pp-licensing",
+      "layer": 0,
+      "order": 0,
+      "group": "cc-source-plane",
+      "role": "service",
+      "label": {
+        "zh": "Power Platform Licensing API (2024-10-01)",
+        "en": "Power Platform Licensing API (2024-10-01)"
+      },
+      "detail": {
+        "zh": "异步 POST 202 ➔ Gzip CSV：BillingDetailsPerEnvironment / FeatureDetailsPerResource",
+        "en": "Async POST 202 -> Gzip CSV: BillingDetailsPerEnvironment & FeatureDetailsPerResource"
+      }
+    },
+    {
+      "id": "src-sub-dataverse",
+      "layer": 0,
+      "order": 1,
+      "group": "cc-source-plane",
+      "role": "data",
+      "label": {
+        "zh": "各纳管子环境 Dataverse Web API (v9.2)",
+        "en": "Managed Sub-Environment Dataverse API (v9.2)"
+      },
+      "detail": {
+        "zh": "全量翻页抽取 bots 与 conversationtranscripts；重组 >1MB BatchId 分片，零正文落库",
+        "en": "Full OData paging on bots & conversationtranscripts; merges >1MB BatchId shards"
+      }
+    },
+    {
+      "id": "src-graph-manual",
+      "layer": 0,
+      "order": 2,
+      "group": "cc-source-plane",
+      "role": "actor",
+      "label": {
+        "zh": "Microsoft Graph v1.0 与财务覆写表",
+        "en": "Microsoft Graph v1.0 & Finance Overrides"
+      },
+      "detail": {
+        "zh": "/users 与 /subscribedSkus 补齐部门与 M365 USL；前端实时上传 PPAC CSV 与成本中心覆写",
+        "en": "/users & /subscribedSkus resolve org & M365 USL; live UI upload for overrides"
+      }
+    },
+    {
+      "id": "dv-track1-tables",
+      "layer": 1,
+      "order": 0,
+      "group": "cc-hub-plane",
+      "role": "data",
+      "label": {
+        "zh": "Track 1 权威总账三表（AK 幂等）",
+        "en": "Track 1 Authoritative Ledger Tables"
+      },
+      "detail": {
+        "zh": "cc_environmentregistry · cc_officialcreditledger · cc_agentcatalog（Agent/Flow/AI 分组）",
+        "en": "cc_environmentregistry, cc_officialcreditledger & cc_agentcatalog (3 resource kinds)"
+      }
+    },
+    {
+      "id": "dv-track2-facts",
+      "layer": 1,
+      "order": 1,
+      "group": "cc-hub-plane",
+      "role": "required",
+      "label": {
+        "zh": "Track 2 会话计费事实表（零原文）",
+        "en": "Track 2 Conversation Cost Facts (Zero Raw Text)"
+      },
+      "detail": {
+        "zh": "cc_conversationcostfact：兼容整数 role=0/1 与 ToolCallTrace；隔离 pva-studio 调试流量",
+        "en": "cc_conversationcostfact: handles int role 0/1 & ToolCallTrace; isolates design mode"
+      }
+    },
+    {
+      "id": "dv-org-policy",
+      "layer": 1,
+      "order": 2,
+      "group": "cc-hub-plane",
+      "role": "control",
+      "label": {
+        "zh": "组织维度与三级分账策略表",
+        "en": "Org Dimension & 3-Tier Chargeback Policy"
+      },
+      "detail": {
+        "zh": "cc_userorgdimension（实名/AUTO_/ANON_ 桶）· cc_chargebackpolicy（单价与固定拆账）",
+        "en": "cc_userorgdimension (Users/AUTO_/ANON_ buckets) & cc_chargebackpolicy"
+      }
+    },
+    {
+      "id": "cmr-env-agent-ui",
+      "layer": 2,
+      "order": 0,
+      "group": "cc-cmr-plane",
+      "role": "interface",
+      "label": {
+        "zh": "① By Environment & ② By Agent 视图",
+        "en": "1. By Environment & 2. By Agent Views"
+      },
+      "detail": {
+        "zh": "100% 官方权威实扣与 NonBilled 豁免；区分固定配额水位与无上限共享池/PAYG",
+        "en": "100% official Billed & NonBilled; separates capped quota vs unbounded PAYG/Pool"
+      }
+    },
+    {
+      "id": "cmr-conv-inspector",
+      "layer": 2,
+      "order": 1,
+      "group": "cc-cmr-plane",
+      "role": "interface",
+      "label": {
+        "zh": "③ By Conversation 与按需原文回源抽屉",
+        "en": "3. By Conversation & Ephemeral Raw Drawer"
+      },
+      "detail": {
+        "zh": "展示步数时间线；仅 FinOps Admin 按需实时直连子环境读取原文，关闭即销毁",
+        "en": "Shows step timeline; FinOps Admin loads raw context ephemerally on demand"
+      }
+    },
+    {
+      "id": "cmr-user-chargeback",
+      "layer": 2,
+      "order": 2,
+      "group": "cc-cmr-plane",
+      "role": "control",
+      "label": {
+        "zh": "④ By User & Dept 切片平账与月结导出",
+        "en": "4. By User Slice Reconciler & 16-Col Export"
+      },
+      "detail": {
+        "zh": "按 (Env, Agent, Date) 切片执行口径 A (LRM 强平账) / 口径 B (差额池) 与真实 RBAC",
+        "en": "Per-(Env, Agent, Date) Mode A LRM or Mode B Pool with live Dataverse RBAC"
+      }
+    }
+  ],
+  "edges": [
+    { "from": "src-pp-licensing", "to": "dv-track1-tables", "label": { "zh": "异步 T+1 幂等 Upsert", "en": "Async T+1 Upsert" } },
+    { "from": "src-sub-dataverse", "to": "dv-track2-facts", "label": { "zh": "异步增量合并与状态机", "en": "Async Shard Merge" } },
+    { "from": "src-graph-manual", "to": "dv-org-policy", "label": { "zh": "Graph 同步 + 即时上传", "en": "Graph + Live Upload" } },
+    { "from": "dv-track1-tables", "to": "cmr-env-agent-ui", "label": { "zh": "CMR SSO 实时 $select", "en": "CMR SSO Live Query" } },
+    { "from": "dv-track2-facts", "to": "cmr-conv-inspector", "label": { "zh": "实时穿透 + 按需回源", "en": "Live Drilldown" } },
+    { "from": "dv-org-policy", "to": "cmr-user-chargeback", "label": { "zh": "切片平账 + 角色鉴权", "en": "Slice LRM + RBAC" } }
+  ]
+}

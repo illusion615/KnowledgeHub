@@ -4233,5 +4233,24 @@ var knowledgeTree = [
     color: '#7c3aed',
     phase: 4.2, speed: 0.84,
     relations: ['power-platform-governance', 'power-platform-pricing-quote-tool', 'agentic-business-process-platform', 'dataverse-intelligence']
+  },
+  {
+    id: 'copilot-credit-4d-finops-attribution',
+    parentId: 'copilot-studio',
+    type: 'article',
+    title: {
+      zh: 'Microsoft Copilot Credit 四维消耗获取、拆分与企业级分账实践指南',
+      en: 'Microsoft Copilot Credit 4D Telemetry Acquisition, Attribution & Enterprise Chargeback Guide'
+    },
+    summary: {
+      zh: '详解如何通过双轨采集、中心 Dataverse 六表与官方 Copilot Managed Runtime 实现 By Environment、By Agent、By Conversatio…',
+      en: 'Explains how to acquire, attribute, and reconcile Microsoft Copilot Credit consumption across Environment, Agent, Conversation, and User dimensions using…'
+    },
+    tags: ['Copilot Studio', 'Copilot Credits', 'FinOps', 'Chargeback', 'Dataverse', 'Managed Runtime', 'Microsoft Graph', 'Power Platform'],
+    date: '2026-12-02',
+    url: 'posts/copilot-credit-4d-finops-attribution/index.html',
+    color: '#0f6cbd',
+    phase: 0.8, speed: 0.84,
+    relations: ['copilot-studio-managed-runtime-alm', 'power-platform-pricing-quote-tool', 'power-platform-governance', 'ignite-2026-brk262-scale-agents-risk-governance-finops', 'copilot-studio-overview']
   }
 ];
