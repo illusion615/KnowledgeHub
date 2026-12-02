@@ -407,7 +407,63 @@ Content-Type: application/json
 }
 ```
 
-> **正交分账原则（Initiator ≠ Resource Owner）**：在 6 表模型中，`cc_conversationcostfact.cc_user_org_id` 应纯粹承载**互动发起者（Initiator）**，而 `cc_agentcatalog.cc_owner_cost_center` 承载**资源归属部门 / 负责人（Resource Owner）**，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。 || **Orthogonal Attribution Principle (Initiator != Resource Owner)**: Keep `cc_conversationcostfact.cc_user_org_id` strictly for the **Interaction Initiator**, while `cc_agentcatalog.cc_owner_cost_center` governs **Resource Ownership** for non-human Autonomous runs, scheduled Flows, and AI Tools. Storing both orthogonally supports both consumer-level chargeback and asset-owner governance without conflating the two.
+> **正交分账原则（Initiator ≠ Resource Owner）**：在 7 表模型中，`cc_conversationcostfact.cc_user_org_id` 应纯粹承载**互动发起者（Initiator）**，而 `cc_agentcatalog.cc_owner_cost_center` 承载**资源归属部门 / 负责人（Resource Owner）**，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。 || **Orthogonal Attribution Principle (Initiator != Resource Owner)**: Keep `cc_conversationcostfact.cc_user_org_id` strictly for the **Interaction Initiator**, while `cc_agentcatalog.cc_owner_cost_center` governs **Resource Ownership** for non-human Autonomous runs, scheduled Flows, and AI Tools. Storing both orthogonally supports both consumer-level chargeback and asset-owner governance without conflating the two.
+
+### 外部接口单轮实时 Credit 估算与实测误差回测（仿 Preview 实时提示）|| Per-Turn Real-Time Credit Estimation & Live Error Backtest (Preview-Style Indicator)
+
+无论通过 **D2E（`@microsoft/agents-copilotstudio-client`）** 还是 **DirectLine** 调用托管 Agent，实时响应流均**不返回官方 Credit 扣费值或 Token 用量**；官方文档亦证实 Copilot Studio **Preview** 中的实时额度数字本质上是基于运行时模型、工具与编排信号的近实时估算，权威计费仍异步结算于 Monitor（数小时）与 PPAC（T+1）[11]。不过，**D2E `executeStreaming`** 会实时吐出 `ThinkingTrace`、`ToolCallTrace:Started/Completed`、`HookCallTrace` 与 `message`，足以在外部 BFF/前端复刻 Preview 级实时估算（DirectLine 则会剥离内部思考与工具轨迹，仅适合粗估）。 || Neither **D2E (`@microsoft/agents-copilotstudio-client`)** nor **DirectLine** emits authoritative per-turn credits or token counts in live activity streams. Official documentation confirms that Copilot Studio's own **Preview** credit badge is a near-real-time runtime approximation settled hours later in Monitor and T+1 in PPAC [11]. Because **D2E `executeStreaming`** exposes live `ThinkingTrace`, `ToolCallTrace:Started/Completed`, `HookCallTrace`, and `message` events (whereas DirectLine strips internal traces), external gateways can replicate a Preview-grade estimator:
+
+- **统一运行时估算模型 M2（零正文落盘）**：对 Copilot Harness / 推理型 Agent，按双语字符代理估算可见 Token（中文 `chars / 1.5`，拉丁字符 `chars / 4.0`），并组合工具动作、输入/输出 Token 负载与多轮思考循环基座：$\hat{C}_{\text{M2}} = 5\cdot N_{\text{tool}} + 0.13\cdot N_{\text{flow/hook}} + (1.5\cdot T_{\text{in,new}} + 4.5\cdot T_{\text{out}})/1000 + 3.0\cdot N_{\text{loops}} + 2.0\cdot N_{\text{turns}}$；Standard Harness 无轨迹时回退官方 `5:2:1` 计次模型 M1。 || **Unified Runtime Estimator M2 (zero raw-text storage)**: For Copilot Harness / reasoning agents, approximate bilingual tokens (`CJK / 1.5`, `ASCII / 4.0`) and compute $\hat{C}_{\text{M2}} = 5\cdot N_{\text{tool}} + 0.13\cdot N_{\text{flow/hook}} + (1.5\cdot T_{\text{in,new}} + 4.5\cdot T_{\text{out}})/1000 + 3.0\cdot N_{\text{loops}} + 2.0\cdot N_{\text{turns}}$; Standard Harness falls back to rate-card M1.
+- **渠道隔离的因果收缩自校准 M3**：按 **`(AgentId, ChannelVisibility)`** 严格区分全轨迹渠道（D2E / Preview / M365）与剥离轨迹渠道（DirectLine），仅用当日之前的历史实账计算收缩系数 $\tilde{\alpha}_{a,v}(t) = \operatorname{clip}\!\big((\sum_{\tau < t} C_{\text{off}} + 60)/(\sum_{\tau < t} \hat{C}_{\text{M2}} + 60),\, 0.35,\, 8.0\big)$，严禁把 DirectLine 偏高系数混入全轨迹渠道。 || **Channel-Scoped Causal Shrinkage M3**: Compute $\tilde{\alpha}_{a,v}(t) = \operatorname{clip}\!\big((\sum_{\tau < t} C_{\text{off}} + 60)/(\sum_{\tau < t} \hat{C}_{\text{M2}} + 60),\, 0.35,\, 8.0\big)$ strictly from prior days within matching `(AgentId, ChannelVisibility)` so trace-stripped DirectLine ratios never corrupt full-trace D2E estimates.
+
+我们在真实多环境租户的 **79 个完整配对切片（349 通真实会话、7 个可访问环境、零抽样、严格因果无数据泄露）** 上执行了样本外回测验证： || Out-of-sample causal backtesting across **79 complete paired slices (349 real sessions across 7 accessible environments, zero sampling)** yields the following error profile:
+
+| 测试切片子集 || Evaluation Slice Subset | 估算模型 || Estimator Model | 样本数 $n$ || Slices | 加权误差 WAPE || WAPE | 中位误差 MdAPE || MdAPE | 总体偏差 Bias || Bias | $\le 30\%$ 命中 || Within 30% | 相关系数 $r$ || Pearson $r$ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **全轨迹交互切片**（D2E / Preview / M365）|| **Full-Trace Interactive** (D2E / Preview / M365) | M1（纯 `5:2:1` 计次）|| M1 (Fixed `5:2:1`) | 15 | 78.1% | 64.6% | -77.5% | 6.7% | 0.834 |
+| **全轨迹交互切片**（D2E / Preview / M365）|| **Full-Trace Interactive** (D2E / Preview / M365) | **M2（统一运行时 Token+Loop）** || **M2 (Unified Token+Loop)** | 15 | **46.4%** | **49.7%** | **-19.7%** | 20.0% | **0.927** |
+| **全轨迹交互热启动**（同渠道 $\ge 1$ 天历史）|| **Warm Interactive** (>=1 prior day, same channel) | **M3（渠道隔离因果自校准）** || **M3 (Channel-Scoped Shrinkage)** | 6 | **35.1%** | 51.0% | +23.8% | **50.0%** | **0.980** |
+| **全部完整配对切片**（含自主与冷启动）|| **All Complete Slices** (incl. cold-start) | M1（纯 `5:2:1` 计次）|| M1 (Fixed `5:2:1`) | 79 | 80.6% | 78.6% | -79.5% | 7.6% | 0.631 |
+| **全部完整配对切片**（含自主与冷启动）|| **All Complete Slices** (incl. cold-start) | **M3（渠道隔离因果自校准）** || **M3 (Channel-Scoped Shrinkage)** | 79 | **48.8%** | **49.7%** | **-7.7%** | **36.7%** | **0.632** |
+| **全量样本外热启动**（$\ge 1$ 天历史）|| **All Warm Out-of-Sample** (>=1 prior day) | **M3-Warm（因果自校准）** || **M3-Warm (Causal Shrinkage)** | 59 | **39.8%** | **36.1%** | **-9.2%** | **45.8%** | **0.620** |
+
+```typescript
+// D2E executeStreaming 逐轮实时估算核心逻辑（零正文落盘，返回点估计 + 置信区间）
+export function estimateD2ETurnCredits(
+  turnActivities: readonly Record<string, unknown>[],
+  calibratedAlpha = 1.0,
+  isWarm = false
+) {
+  const estTok = (s: string) => {
+    const cjk = (s.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/g) ?? []).length;
+    return cjk / 1.5 + Math.max(0, s.length - cjk) / 4;
+  };
+  let loops = 0, tools = 0, hooksFlows = 0, gen = 0, graph = 0, botMsgs = 0;
+  let inThink = false, hasHarness = false, hasAi = false, tokIn = 0, tokOut = 0;
+  for (const act of turnActivities) {
+    const t = String(act.type ?? ""), n = String(act.name ?? ""), vt = String(act.valueType ?? "");
+    const v = (act.value ?? {}) as Record<string, unknown>;
+    const r = (act.from as Record<string, unknown> | undefined)?.role;
+    if (t === "message" && (r === 1 || r === "1" || r === "user")) { tokIn += estTok(String(act.text ?? "")); inThink = false; }
+    else if (t === "event" && n === "ThinkingTrace") { hasHarness = hasAi = true; if (!inThink) { loops++; inThink = true; } tokOut += estTok(String(v.thinkingText ?? "")); }
+    else if (t === "event" && n === "ToolCallTrace:Started") { hasHarness = hasAi = true; inThink = false; tokOut += estTok(JSON.stringify(v.filledParameters ?? {})); }
+    else if (t === "event" && n === "ToolCallTrace:Completed") { hasHarness = hasAi = true; inThink = false; tools++; tokIn += estTok(JSON.stringify(v.result ?? "")); }
+    else if (t === "event" && n === "HookCallTrace:Completed") { hasHarness = true; hooksFlows++; tokIn += estTok(JSON.stringify(v.output ?? "")); }
+    else if (vt === "DynamicPlanStepTriggered") { hasAi = true; /workflow|flow/i.test(String(v.taskDialogId ?? n)) ? hooksFlows++ : tools++; }
+    else if (vt === "KnowledgeTraceData") { hasAi = true; /tenantgraphgrounding|graphgrounding/i.test(JSON.stringify(v)) ? graph++ : gen++; }
+    else if (t === "message" && (r === 0 || r === "0" || r === "bot" || r === "assistant")) { botMsgs++; inThink = false; tokOut += estTok(String(act.text ?? "")); }
+  }
+  const classic = botMsgs > 0 && !hasAi ? botMsgs : 0;
+  const raw = hasHarness
+    ? tools * 5 + hooksFlows * 0.13 + (tokIn * 1.5 + tokOut * 4.5) / 1000 + loops * 3 + 2
+    : Math.max(1, classic + gen * 2 + tools * 5 + graph * 10 + hooksFlows * 0.13);
+  const est = Math.round(raw * calibratedAlpha * 100) / 100;
+  const band = isWarm ? 0.35 : 0.5;
+  return { est, rangeLow: +(est * (1 - band)).toFixed(2), rangeHigh: +(est * (1 + band)).toFixed(2), loops, tools };
+}
+```
+
+> **工程呈现边界**：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 **35%–40%**。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 **点估计 + 区间（热启动 `±35%` / 冷启动 `±50%`）** 并提示“次日以 PPAC 实账为准”；若需 0% Token 误差，则须将 Agent 模型切换至 **BYOM（Azure AI Foundry）+ Azure APIM AI Gateway**。 || **Operational Boundary**: Because hosted transcripts omit system-prompt size, prompt-cache hit ratios, and hidden sub-flows, warm out-of-sample WAPE converges around **35%–40%**. External UIs should display **point estimate + confidence band (`±35%` warm / `±50%` cold)** labeled as near-real-time approximations reconciled T+1 via PPAC; workloads requiring 0% token error must route through **BYOM (Azure AI Foundry) + Azure APIM AI Gateway**.
 
 ## #reconciliation-math 07 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
 
@@ -533,3 +589,4 @@ $$
 8. **Microsoft Learn — Deploy Microsoft Copilot Managed Runtime apps with GitHub Actions** — https://learn.microsoft.com/en-us/microsoft-365/copilot-managed-runtime/developer/apps/deploy-managed-apps-github-actions?view=o365-worldwide | 官方 CI/CD 自动化部署指南：介绍 `install-ms-cli`、`ms-app-pack`、`ms-app-deploy` 三个标准 Action 及 Service Principal 角色要求。 || Official GitHub Actions deployment workflow (`install-ms-cli`, `ms-app-pack`, `ms-app-deploy`) and service principal prerequisites.
 9. **Microsoft Learn — Use Microsoft Purview to manage data security & compliance for Microsoft Copilot Studio** — https://learn.microsoft.com/en-us/purview/ai-copilot-studio | 官方 Purview 集成说明：界定 Copilot Studio 在 Microsoft 渠道与非 Microsoft 外部渠道（需 PAYG）的审计边界。 || Official Purview integration guidance clarifying audit coverage across Microsoft hosts vs. non-Microsoft channels (PAYG required).
 10. **Microsoft Learn — Agent-level telemetry with Application Insights** — https://learn.microsoft.com/en-us/microsoft-copilot-studio/advanced-bot-framework-composer-capture-telemetry | 官方 Application Insights 遥测文档：说明 `customEvents` 中明文 `fromId`/`fromName` 与 `Log custom telemetry event` 的零计费遥测能力。 || Official Application Insights documentation covering plaintext `fromId`/`fromName` in `customEvents` and zero-credit custom telemetry nodes.
+11. **Microsoft Learn — Understand estimated credit usage** — https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/billing-credit-understand-display | 官方实时估算说明：阐明 Preview 与 Evaluate 界面显示的额度为运行时近实时近似估算，最终权威账单异步结算于 Monitor 与 PPAC。 || Official documentation explaining that Preview and Evaluate display near-real-time runtime approximations while authoritative billing settles asynchronously in Monitor and PPAC.
