@@ -13,17 +13,17 @@ relations: [copilot-studio-managed-runtime-alm, power-platform-pricing-quote-too
 hero_actions:
   - 查看双轨架构与时效边界 || Inspect Dual-Track Architecture | #dual-track-architecture
   - 查阅四维时序与示范代码 || Explore 4D Sequences & Code | #dim-environment
-  - 查看 6 张 Dataverse 表与 ER 图 || Inspect 6-Table Schema & ER | #dataverse-schema
+  - 查看 7 张 Dataverse 表与 ER 图 || Inspect 7-Table Schema & ER | #dataverse-schema
 panel_label: 核心知识点与架构速览 || Executive Summary & Key Takeaways
 panel_title: 双轨采集 + 切片平账，打通四维 Copilot Credit 分账 || Dual-Track Ingestion + Slice LRM for 4D Copilot Credit Chargeback
-panel_desc: 用 Track 1 锁定财务权威总额，用 Track 2 穿透会话与用户身份，在 Target Env Dataverse 6 张表上由 CMR App 实时呈现 [1][2][5]。 || Anchor totals on Track 1, drill into sessions and users via Track 2, and serve live 4D analytics from six Dataverse tables in a CMR App [1][2][5].
+panel_desc: 用 Track 1 锁定财务权威总额，用 Track 2 与方案 A 网关映射穿透会话与发起人，在 Target Env Dataverse 7 张表上由 CMR App 实时呈现 [1][2][5]。 || Anchor totals on Track 1, drill into sessions and callers via Track 2 & Scheme A staging, and serve live 4D analytics from seven Dataverse tables in a CMR App [1][2][5].
 panel:
   - 异步入库 vs 实时呈现 — Track 1（T+1 官方报表）与 Track 2（转录 + Graph）异步写库，CMR 前端经 SSO 实时查库计算 [2][5] || Async Ingestion vs. Live Query — Track 1 (T+1 reports) & Track 2 (transcripts + Graph) sync asynchronously; CMR queries live via SSO [2][5]
   - 四维分轨获取与显式分组 — Env/Agent 100% 锚定官方并区分 Agent / Flow / AI Tools；Conv/User 合并 >1MB 分片并剥离自主触发 Maker ID [2][4] || Four-Dimension Split — Env/Agent anchor on official reports (Agent/Flow/AI Tools); Conv/User merge >1MB shards and strip autonomous Maker IDs [2][4]
   - 切片级 LRM 强平账 — 严禁跨环境全局缩放，仅在 (Env, Agent, Date) 内按口径 A (LRM 零尾差) 或口径 B (差额池) 分账 [3] || Per-Slice LRM Reconciliation — Never apply global multipliers; reconcile inside (Env, Agent, Date) slices via Mode A (zero tail-penny) or Mode B [3]
-  - 6 张 Dataverse 表 + 真实 RBAC — 统一前缀 cc_、Alternate Key 幂等、零正文落盘，仅 FinOps Admin 按需临时回源原文 [4][5] || Six Dataverse Tables & Live RBAC — Prefix cc_, Alternate Keys, zero raw text at rest, and ephemeral raw recall for FinOps Admins only [4][5]
+  - 7 张 Dataverse 表 + 方案 A 网关归因 — 统一前缀 cc_、Alternate Key 幂等、零正文落盘，原生支持外部网关 T+0 暂存（cc_externalsessionmap）[4][5] || Seven Dataverse Tables & Scheme A Attribution — Prefix cc_, Alternate Keys, zero raw text at rest, and T+0 gateway staging (`cc_externalsessionmap`) [4][5]
 metrics:
-  - 中心数据底座 || Central Data Hub | 6 表 / 8 关系 | Target Env Dataverse 统一托管，全表配置 Alternate Key 与 Decimal(18,4) 精度 || Hosted in Target Env Dataverse with Alternate Keys and Decimal(18,4) precision
+  - 中心数据底座 || Central Data Hub | 7 表 / 9 关系 | Target Env Dataverse 统一托管，含方案 A 外部会话映射表与 Decimal(18,4) 精度 || Hosted in Target Env Dataverse with Scheme A staging table & Decimal(18,4) precision
   - 双轨实测覆盖对比 || Live Track 2 Share | 10.69% vs 100% | 微观转录仅覆盖对话型 Agent，非对话 Flow 与 AI Tools 必须以 Track 1 总账锚定 [2] || Micro transcripts cover conversational Agents only; Track 1 anchors Flows & AI Tools [2]
   - 财务平账精度 || Chargeback Precision | 0 分币尾差 | 切片内定点数最大余数法（LRM）确保分账汇总与官方总账严格一致 || Per-slice fixed-point Largest Remainder Method guarantees exact reconciliation
 style:
@@ -371,12 +371,29 @@ export async function loadScopedLedgersWithLiveRbac(startUtc: string, endUtc: st
 | 方案 || Pattern | 适用外部场景 || Target Scenario | 额外 Credit || Extra Credits | 实现机制与事后核对方式 || Mechanism & Post-Hoc Reconciliation | 与现有 6 张 `cc_*` 表的兼容性 || 6-Table Schema Readiness |
 | --- | --- | --- | --- | --- |
 | **原生 Entra OBO** || **Native Entra OBO** | 实名 D2E / Entra SSO DirectLine || Authenticated D2E / Entra DirectLine | **0 Cr** | 调用方以真实用户 Delegated Token（非公用服务账号）请求 D2E，转录自动写入明文 `from.aadObjectId` || Caller passes real user Delegated Token (not a shared service account); transcript stamps plaintext `from.aadObjectId` | **已原生支持并上线** || **Live today** |
-| **方案 A：外部网关落盘 `ConversationId ↔ CallerUserId` 映射表（推荐）** || **Option A: Gateway `ConversationId ↔ CallerUserId` Map (Recommended)** | 匿名 DirectLine / 自建 SSO 门户 / 统一 API 网关 || Anonymous DirectLine / Custom SSO / API Gateway | **0 Cr** | 服务端 BFF 在 `StartConversation` 获得全局唯一 `conversationId`（等于 `conversationtranscripts.name`）时，服务端异步写入映射表 `(envId, botId, conversationId, callerUserId, dept, costCenter, sourceApp)`；事后按 `cc_conversation_id` 1:1 Join 校准后账单（防前端篡改，对 Agent 零侵入）|| Server-side BFF logs `(envId, botId, conversationId, callerUserId, dept, costCenter)` when `StartConversation` returns the immutable `conversationId` (`conversationtranscripts.name`); post-hoc 1:1 join onto `cc_conversation_id` (tamper-proof, zero Agent changes) | **目标表已支持**（`cc_conversation_id` + `cc_subject_key` 就绪）；建议增设暂存表 `cc_externalsessionmap` 或导入接口承接异步写入 || **Target tables ready** (`cc_conversation_id` & `cc_subject_key`); add optional staging table `cc_externalsessionmap` or import hook for async gateway writes |
+| **方案 A：外部网关落盘 `ConversationId ↔ CallerUserId` 映射表（已上线 · 推荐）** || **Option A: Gateway `ConversationId ↔ CallerUserId` Map (Live · Recommended)** | 匿名 DirectLine / 自建 SSO 门户 / 统一 API 网关 || Anonymous DirectLine / Custom SSO / API Gateway | **0 Cr** | 服务端 BFF 在 `StartConversation`（T+0）获得全局唯一 `conversationId`（等于 `conversationtranscripts.name`）时，直接异步 `PATCH` 写入第 7 张暂存表 `cc_externalsessionmap`（`PendingSync`）；Track 2 同步或前端一键导入按 `cc_conversation_id` 1:1 回填并标为 `Matched`（防前端篡改，对 Agent 零侵入）|| Server-side BFF asynchronously writes `cc_externalsessionmap` (`PendingSync`) at T+0 when `StartConversation` returns `conversationId`; Track 2 sync or UI import joins 1:1 on `cc_conversation_id` and marks `Matched` (tamper-proof, zero Agent changes) | **已通过第 7 张表 `cc_externalsessionmap` 全链路实现**（含 `AK_ExtSessionKey` 幂等与 CMR 连接器）|| **Implemented end-to-end via Table 7 (`cc_externalsessionmap`)** with `AK_ExtSessionKey` & CMR connector |
 | **方案 B：Agent 内通过 `Event / Trace` 写入原生 Transcript** || **Option B: In-Agent `Event / Trace` in Native Transcript** | 无统一网关落库条件的匿名/定制前端 || Custom frontends without gateway DB | **0 Cr** | 服务端向 DirectLine / D2E 发送自定义 `event`（如 `name: "cc.billing.context"`, `value: { userId, userName, costCenter }`）；Agent `On Event Received` 静默存变量或仅回发不可见 `Trace`（不调 LLM / 不发 `message` / 不调 Connector）；`event.value` 明文保存在 `activities[]` 中供采集器直接解析 || Server sends custom `event` (`name: "cc.billing.context"`, `value: { userId, userName, costCenter }`); `On Event Received` stores variables silently or emits invisible `Trace` (no LLM/message/connector); `event.value` persists in plaintext inside `activities[]` | **100% 兼容现有 6 表（零 Schema 改动）**，仅需解析器提取事件并写入 `cc_subject_key = "EXT_<userId>"` || **100% compatible with existing 6 tables (zero schema change)**; add ~15 lines to transcript parser |
 | **方案 C：Azure Application Insights 明文遥测关联** || **Option C: App Insights Plaintext Telemetry Join** | 已接 App Insights 的标准 Harness Agent || Standard-harness agents with App Insights | **0 Cr** | App Insights `customEvents` 记录明文 `customDimensions['fromId']` / `fromName`，且 Topic 内置 `Log custom telemetry event` 节点不扣 Credit [10]；事后按 `conversationId` 关联账单 || App Insights `customEvents` captures plaintext `fromId`/`fromName`, and built-in `Log custom telemetry event` nodes consume 0 credits [10]; join by `conversationId` | **兼容现有 6 表**，采集流水线增加 KQL 回补步骤 || **Compatible with 6 tables** via KQL enrichment step |
 
+```http
+// 方案 A 示范：外部 API 网关在 StartConversation（T+0）后异步幂等写入第 7 张表 cc_externalsessionmaps（0 额外 Credit）
+PATCH https://<target-env>.crm.dynamics.com/api/data/v9.2/cc_externalsessionmaps(cc_session_map_key='GLOBAL_<conversationId>')
+Content-Type: application/json
+
+{
+  "cc_conversation_id": "<conversationId>",
+  "cc_external_user_id": "EXT_EMP_10086",
+  "cc_display_name": "External Caller A",
+  "cc_dept_level1": "Digital Sales",
+  "cc_cost_center_code": "CC-SALES-EAST",
+  "cc_source_app": "CustomerPortal-BFF",
+  "cc_attribution_status": 864200110,
+  "cc_mapped_at_utc": "2026-12-02T07:00:00Z"
+}
+```
+
 ```json
-// 方案 B 示范：外部 BFF 服务端在 StartConversation 后发送零计费归因事件（明文留存于 conversationtranscripts.content.activities[]）
+// 方案 B 示范：无网关落库条件时，由服务端发送零计费归因事件（明文留存于 conversationtranscripts.content.activities[]）
 {
   "type": "event",
   "name": "cc.billing.context",
@@ -412,21 +429,22 @@ $$
 
 此外，分账策略表 `cc_chargebackpolicy` 支持按生效日期区间动态解析三级优先级：**① `AgentSpecific`（含权重之和强校验为 `1.0 ± 0.0001` 的 `FixedRatioSplit` 跨部门固定拆账）➔ ② `EnvironmentDefault` ➔ ③ `TenantGlobal`**，最终导出包含 16 个标准财务字段的月度结算 CSV。 || Chargeback policies in `cc_chargebackpolicy` resolve across three effective-dated priority tiers—**1. `AgentSpecific` (including `FixedRatioSplit` validated to sum to `1.0 ± 0.0001`), 2. `EnvironmentDefault`, and 3. `TenantGlobal`**—exporting a reconciled 16-column monthly settlement CSV.
 
-## #dataverse-schema 08 / Dataverse 6-Table Schema & ER Model :: 持久化 Credit 账目的 6 张 Dataverse 表结构与 ER 模型 || Six-Table Dataverse Schema & ER Model for Credit Persistence
+## #dataverse-schema 08 / Dataverse 7-Table Schema & ER Model :: 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型 || Seven-Table Dataverse Schema & ER Model for Credit Persistence & Scheme A Staging
 
-为将上游 T+1 官方账单、子环境转录摘要、组织维度与分账策略持久化在 Target Env Dataverse 中，建议采用单一 Power Platform Solution（`CopilotCreditAnalysisDashboard`，专属 Publisher 前缀 `cc_`，选项集前缀 `86420`）集中托管以下 **6 张核心表、6 个业务自然键（Alternate Key）与 8 条 1:N 关系**。全部额度字段统一使用 `Decimal(18,4)` 定点数精度，且中心库默认零对话正文存储 [4][5]。 || To persist T+1 official ledgers, child transcript summaries, user/org mappings, and chargeback policies inside Target Env Dataverse, consolidate all **6 tables, 6 Alternate Keys, and 8 one-to-many relationships** under a single Power Platform Solution (`CopilotCreditAnalysisDashboard`, publisher prefix `cc_`, option prefix `86420`). Every credit column uses fixed-point `Decimal(18,4)` precision, and the central hub stores zero raw chat text [4][5].
+为将上游 T+1 官方账单、子环境转录摘要、组织维度、分账策略与方案 A 外部网关会话映射统一持久化在 Target Env Dataverse 中，采用单一 Power Platform Solution（`CopilotCreditAnalysisDashboard`，专属 Publisher 前缀 `cc_`，选项集前缀 `86420`）集中托管以下 **7 张核心表、7 个业务自然键（Alternate Key）与 9 条 1:N 关系**。全部额度字段统一使用 `Decimal(18,4)` 定点数精度，且中心库默认零对话正文存储 [4][5]。 || To persist T+1 official ledgers, child transcript summaries, user/org mappings, chargeback policies, and Scheme A external gateway mappings inside Target Env Dataverse, consolidate all **7 tables, 7 Alternate Keys, and 9 one-to-many relationships** under a single Power Platform Solution (`CopilotCreditAnalysisDashboard`, publisher prefix `cc_`, option prefix `86420`). Every credit column uses fixed-point `Decimal(18,4)` precision, and the central hub stores zero raw chat text [4][5].
 
-:::figure { src: "./media/dataverse-6table-er.figure.json", title: "Copilot Credit 中心 Dataverse 六表实体关系图（ER 模型 · 8 条 1:N 关系）|| Copilot Credit Central Dataverse 6-Table Entity-Relationship (ER) Model (8 One-to-Many Links)" }
-图 6：中心 Dataverse 6 张 `cc_*` 表的三层星型/雪花实体关系图（ER 模型）。顶层为无上游依赖的环境与用户主数据表，中层为挂靠环境的资源目录表，底层为双轨计费事实表与三级分账策略表。 || Figure 6: Three-tier Entity-Relationship (ER) diagram of the six central `cc_*` Dataverse tables—root environment and user/org dimensions at the top, resource catalog in the middle, and dual-track billing facts plus chargeback policies at the bottom.
+:::figure { src: "./media/dataverse-6table-er.figure.json", title: "Copilot Credit 中心 Dataverse 七表实体关系图（ER 模型 · 9 条 1:N 关系 + 方案 A 映射关联）|| Copilot Credit Central Dataverse 7-Table Entity-Relationship (ER) Model (9 One-to-Many Links + Scheme A Join)" }
+图 6：中心 Dataverse 7 张 `cc_*` 表的三层星型/雪花实体关系图（ER 模型）。顶层为环境与互动发起者主数据表，中层为挂靠环境的资源目录表与方案 A 外部网关暂存表（`cc_externalsessionmap`），底层为双轨计费事实表与三级分账策略表。 || Figure 6: Three-tier Entity-Relationship (ER) diagram of the seven central `cc_*` Dataverse tables—root environment and initiator dimensions at the top, resource catalog and Scheme A gateway staging (`cc_externalsessionmap`) in the middle, and dual-track billing facts plus chargeback policies at the bottom.
 :::
 
 | 逻辑表名 || Logical Name | EntitySetName | 业务自然键 (Alternate Key) || Alternate Key | 字段数 || Columns | 角色与关联外键 || Role & Foreign Keys |
 | --- | --- | --- | --- | --- |
 | `cc_environmentregistry` | `cc_environmentregistries` | `AK_EnvId` (`cc_environment_id`) | 13 | 顶层环境主表：真实配额、计费模式、双轨同步水位线 || Root env dimension: real quota, billing mode & dual-track watermarks |
-| `cc_userorgdimension` | `cc_userorgdimensions` | `AK_SubjectKey` (`cc_subject_key`) | 11 | 顶层用户组织表：实名 Entra 员工、M365 USL、人工覆写及 `AUTO_`/`ANON_` 桶 || Root user/org dimension: Entra users, M365 USL, overrides & `AUTO_`/`ANON_` buckets |
+| `cc_userorgdimension` | `cc_userorgdimensions` | `AK_SubjectKey` (`cc_subject_key`) | 11 | 顶层互动发起者表：Entra 员工、`EXT_*` 外部调用者、M365 USL 及 `AUTO_`/`ANON_` 桶 || Root initiator dimension: Entra users, `EXT_*` external callers, M365 USL & buckets |
 | `cc_agentcatalog` | `cc_agentcatalogs` | `AK_EnvBot` (`cc_env_bot_key`) | 11 | 资源目录表：FK `cc_environment_id`；统一纳管 Agent / Flow / AI Tools || Resource catalog: FK `cc_environment_id`; covers Agents, Flows & AI Tools |
+| `cc_externalsessionmap` | `cc_externalsessionmaps` | `AK_ExtSessionKey` (`cc_session_map_key`) | 13 | 方案 A 网关 T+0 暂存表：FK `cc_environment_id?`；登记 `ConversationId ↔ EXT_*`（`PendingSync` ➔ `Matched`）|| Scheme A T+0 staging: FK `cc_environment_id?`; maps `ConversationId ↔ EXT_*` (`PendingSync` -> `Matched`) |
 | `cc_officialcreditledger` | `cc_officialcreditledgers` | `AK_LedgerKey` (`cc_ledger_natural_key`) | 14 | Track 1 权威日账单事实表：FK `cc_environment_id`、`cc_agent_id?` || Track 1 official daily ledger: FKs `cc_environment_id`, `cc_agent_id?` |
-| `cc_conversationcostfact` | `cc_conversationcostfacts` | `AK_SessionKey` (`cc_session_natural_key`) | 25 | Track 2 合并会话计费事实表：FK `Env`、`Agent`、`UserOrg`；零正文摘要 || Track 2 merged session fact: FKs `Env`, `Agent`, `UserOrg`; zero raw text |
+| `cc_conversationcostfact` | `cc_conversationcostfacts` | `AK_SessionKey` (`cc_session_natural_key`) | 25 | Track 2 合并会话计费事实表：FK `Env`、`Agent`、`UserOrg`；按 `cc_conversation_id` 关联方案 A || Track 2 merged session fact: FKs `Env`, `Agent`, `UserOrg`; joins Scheme A on `cc_conversation_id` |
 | `cc_chargebackpolicy` | `cc_chargebackpolicies` | `AK_PolicyCode` (`cc_policy_code`) | 13 | 三级分账策略表：FK `cc_environment_id?`、`cc_agent_id?`；单价与固定拆账 || 3-tier policy table: FKs `cc_environment_id?`, `cc_agent_id?`; rates & splits |
 
 ### 维度与目录三表结构：`cc_environmentregistry` · `cc_agentcatalog` · `cc_userorgdimension` || Dimension & Catalog Tables: Environment, Agent & User/Org
@@ -474,6 +492,10 @@ $$
 | `cc_chargebackpolicy` · `cc_environment_id` / `cc_agent_id` | 2 × `Lookup` | 可选 (`RemoveLink`) || Optional · 2 FKs | 作用域为环境或智能体级时绑定的外键 || Optional environment or agent scope lookups |
 | `cc_chargebackpolicy` · `cc_reconciliation_mode` / `cc_allocation_method` / `cc_fixed_split_json` / `cc_include_m365_exempt` | 2 × `Choice` / `MultilineText(4000)` / `Boolean` | 必填 / 必填 / 可选 / 必填 || Req / Req / Opt / Req | 口径 A/B、部门归因方式、固定拆账 JSON（权重和 `=1.0`）与 Showback 开关 || Mode A/B, allocation method, split JSON & Showback |
 | `cc_chargebackpolicy` · `cc_unit_price_per_credit` / `cc_currency_code` / `cc_effective_from` / `cc_effective_to` | `Decimal(10,4)` / `String(8)` / 2 × `DateOnly` | 必填 / 必填 / 必填 / 可选 || 3 Req / Opt | 参考单价、ISO 4217 币种与版本化生效区间（不篡改历史月结）|| Reference unit rate, currency & effective dates |
+| `cc_externalsessionmap` · `cc_externalsessionmapid` / `cc_session_map_key` / `cc_conversation_id` | `Uniqueidentifier` / `String(200/128)` | 必填 · PK / `AK_ExtSessionKey` || Required · PK / AK | 方案 A 映射自然键 `{EnvId}_{ConversationId}` 与网关 `StartConversation` 会话 ID || Scheme A map key `{EnvId}_{ConversationId}` & gateway `ConversationId` |
+| `cc_externalsessionmap` · `cc_environment_id` / `cc_bot_id` / `cc_source_app` | `Lookup` / `String(64/128)` | 3 × 可选 (`RemoveLink`) || Optional · FK | 可选所属环境外键、目标 Bot GUID 与来源网关/业务系统名 || Optional environment FK, bot GUID & caller gateway app name |
+| `cc_externalsessionmap` · `cc_external_user_id` / `cc_display_name` / `cc_dept_level1` / `cc_dept_level2` / `cc_cost_center_code` | `String(100/128/128/128/64)` | L2 可选，余 4 项必填 || 4 Req / 1 Opt | 外部调用者唯一键（`EXT_*`）、姓名、一/二级部门与分账成本中心 || External caller ID (`EXT_*`), display name, org hierarchy & cost center |
+| `cc_externalsessionmap` · `cc_attribution_status` / `cc_mapped_at_utc` | `Choice` (`864200110–12`) / `DateTime` | 必填 · 状态/水位索引 || Required · Index | 匹配状态（`PendingSync` / `Matched` / `Unmatched`）与网关登记 UTC 时间 || Match status (`PendingSync` / `Matched` / `Unmatched`) & gateway UTC timestamp |
 
 ## #cmr-implementation 09 / Official Copilot Managed Runtime Delivery :: 官方 Copilot Managed Runtime 工程落地与发布实践 || Official Copilot Managed Runtime Delivery & Release Practice
 

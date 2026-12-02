@@ -2,8 +2,8 @@
   "version": 2,
   "type": "architecture",
   "title": {
-    "zh": "Copilot Credit 中心 Dataverse 六表实体关系图（ER 模型 · 8 条 1:N 关系）",
-    "en": "Copilot Credit Central Dataverse 6-Table Entity-Relationship (ER) Model (8 One-to-Many Links)"
+    "zh": "Copilot Credit 中心 Dataverse 七表实体关系图（ER 模型 · 9 条 1:N 关系）",
+    "en": "Copilot Credit Central Dataverse 7-Table Entity-Relationship (ER) Model (9 One-to-Many Links)"
   },
   "layout": {
     "direction": "down",
@@ -32,10 +32,10 @@
     {
       "id": "er-catalog-dim",
       "order": 1,
-      "columns": 1,
+      "columns": 2,
       "label": {
-        "zh": "2. 资源目录维度表（Resource Catalog Dimension · 挂靠环境主表）",
-        "en": "2. Resource Catalog Dimension (Scoped to Environment Registry)"
+        "zh": "2. 资源目录与方案 A 外部网关暂存表（Resource Catalog & Scheme A Gateway Staging）",
+        "en": "2. Resource Catalog & Scheme A External Gateway Staging"
       }
     },
     {
@@ -71,12 +71,12 @@
       "group": "er-root-dims",
       "role": "actor",
       "label": {
-        "zh": "cc_userorgdimension（用户组织维度 · 11 列）",
-        "en": "cc_userorgdimension (User & Org Dimension · 11 cols)"
+        "zh": "cc_userorgdimension（互动发起者维度 · 11 列）",
+        "en": "cc_userorgdimension (Initiator & Org Dimension · 11 cols)"
       },
       "detail": {
-        "zh": "PK: cc_userorgdimensionid · AK: AK_SubjectKey(cc_subject_key) · Entra 员工 / AUTO_ / ANON_ / USL",
-        "en": "PK: cc_userorgdimensionid · AK: AK_SubjectKey(cc_subject_key) · Users / AUTO_ / ANON_ / M365 USL"
+        "zh": "PK: cc_userorgdimensionid · AK: AK_SubjectKey · Entra 员工 / EXT_* 外部调用者 / AUTO_ / ANON_",
+        "en": "PK: cc_userorgdimensionid · AK: AK_SubjectKey · Entra Users / EXT_* Callers / AUTO_ / ANON_"
       }
     },
     {
@@ -90,8 +90,23 @@
         "en": "cc_agentcatalog (Agent & Resource Catalog · 11 cols)"
       },
       "detail": {
-        "zh": "PK: cc_agentcatalogid · AK: AK_EnvBot(cc_env_bot_key) · FK: cc_environment_id · 归属成本中心 / AuthMode",
-        "en": "PK: cc_agentcatalogid · AK: AK_EnvBot(cc_env_bot_key) · FK: cc_environment_id · OwnerCC / AuthMode"
+        "zh": "PK: cc_agentcatalogid · AK: AK_EnvBot · FK: cc_environment_id · 归属成本中心 / AuthMode",
+        "en": "PK: cc_agentcatalogid · AK: AK_EnvBot · FK: cc_environment_id · OwnerCC / AuthMode"
+      }
+    },
+    {
+      "id": "tbl-extmap",
+      "layer": 1,
+      "order": 1,
+      "group": "er-catalog-dim",
+      "role": "control",
+      "label": {
+        "zh": "cc_externalsessionmap（方案 A 网关映射 · 13 列）",
+        "en": "cc_externalsessionmap (Scheme A Gateway Map · 13 cols)"
+      },
+      "detail": {
+        "zh": "AK: AK_ExtSessionKey · FK: cc_environment_id? · T+0 登记 ConversationId ↔ EXT_* (PendingSync → Matched)",
+        "en": "AK: AK_ExtSessionKey · FK: cc_environment_id? · T+0 ConversationId ↔ EXT_* (PendingSync → Matched)"
       }
     },
     {
@@ -120,8 +135,8 @@
         "en": "cc_conversationcostfact (Track 2 Session Fact · 25 cols)"
       },
       "detail": {
-        "zh": "AK: AK_SessionKey · FKs: Env, Agent, UserOrg · BatchCount / 6 类计费步数 / 零正文摘要 JSON",
-        "en": "AK: AK_SessionKey · FKs: Env, Agent, UserOrg · BatchCount / 6 step counts / Zero-raw-text JSON"
+        "zh": "AK: AK_SessionKey · FKs: Env, Agent, UserOrg · cc_conversation_id 1:1 关联方案 A 映射 / 零正文",
+        "en": "AK: AK_SessionKey · FKs: Env, Agent, UserOrg · Joins Scheme A via cc_conversation_id / Zero raw text"
       }
     },
     {
@@ -142,12 +157,14 @@
   ],
   "edges": [
     { "from": "tbl-env", "to": "tbl-agent", "label": { "zh": "1:N (Restrict)", "en": "1:N (Restrict)" } },
+    { "from": "tbl-env", "to": "tbl-extmap", "label": { "zh": "1:N 网关映射 (可选)", "en": "1:N Gateway Map (Opt)" } },
     { "from": "tbl-env", "to": "tbl-ledger", "label": { "zh": "1:N 所属环境", "en": "1:N Env Ledger" } },
     { "from": "tbl-env", "to": "tbl-fact", "label": { "zh": "1:N 会话环境", "en": "1:N Env Fact" } },
     { "from": "tbl-env", "to": "tbl-policy", "label": { "zh": "1:N 环境策略 (可选)", "en": "1:N Env Policy (Opt)" } },
     { "from": "tbl-agent", "to": "tbl-ledger", "label": { "zh": "1:N 资源账单 (可选)", "en": "1:N Resource (Opt)" } },
     { "from": "tbl-agent", "to": "tbl-fact", "label": { "zh": "1:N 会话智能体", "en": "1:N Agent Fact" } },
     { "from": "tbl-agent", "to": "tbl-policy", "label": { "zh": "1:N 智能体策略 (可选)", "en": "1:N Agent Policy (Opt)" } },
-    { "from": "tbl-user", "to": "tbl-fact", "label": { "zh": "1:N 调用主体 (Restrict)", "en": "1:N Caller Subject" } }
+    { "from": "tbl-user", "to": "tbl-fact", "label": { "zh": "1:N 互动发起者 (Restrict)", "en": "1:N Initiator Subject" } },
+    { "from": "tbl-extmap", "to": "tbl-fact", "style": "dashed", "label": { "zh": "按 cc_conversation_id 自动回填", "en": "Join via cc_conversation_id" } }
   ]
 }
