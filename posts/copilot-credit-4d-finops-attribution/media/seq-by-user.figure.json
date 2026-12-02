@@ -1,0 +1,59 @@
+{
+  "version": 2,
+  "type": "sequence",
+  "title": {
+    "zh": "维度 ④ By User & Cost Center 身份归桶、Graph 补齐与切片平账时序",
+    "en": "Dimension 4 (By User & Cost Center) Identity Bucketing, Graph Enrichment & Slice LRM Sequence"
+  },
+  "layout": {
+    "width": 1440,
+    "participantWidth": 228,
+    "participantHeight": 58,
+    "messageStartY": 134,
+    "messageGap": 62,
+    "marginX": 90,
+    "marginY": 24,
+    "showTitle": false,
+    "showCanvas": false
+  },
+  "participants": [
+    { "id": "sync", "label": { "zh": "Track 2 同步器", "en": "Track 2 Collector" } },
+    { "id": "graph", "label": { "zh": "Microsoft Graph v1.0", "en": "Microsoft Graph v1.0" } },
+    { "id": "dv-hub", "label": { "zh": "Wells Dev Dataverse", "en": "Host Dataverse Hub" } },
+    { "id": "cmr-eng", "label": { "zh": "CMR 切片对账与 RBAC", "en": "CMR Reconciler & RBAC" } }
+  ],
+  "messages": [
+    {
+      "from": "sync", "to": "sync",
+      "label": { "zh": "1. pva-autonomous 剥离 Maker ID ➔ 强制归入 AUTO_{BotId} 系统桶", "en": "1. Strip Maker ID on pva-autonomous -> route to AUTO_{BotId} bucket" }
+    },
+    {
+      "from": "sync", "to": "graph",
+      "label": { "zh": "2. GET /v1.0/subscribedSkus & /v1.0/users/{aadObjectId}", "en": "2. GET /v1.0/subscribedSkus & /v1.0/users/{aadObjectId}" }
+    },
+    {
+      "from": "graph", "to": "sync", "kind": "response",
+      "label": { "zh": "3. 返回姓名/部门与 M365 Copilot USL；空部门标 UNMAPPED", "en": "3. Return displayName, dept & M365 USL; empty dept -> UNMAPPED" }
+    },
+    {
+      "from": "sync", "to": "dv-hub",
+      "label": { "zh": "4. PATCH cc_userorgdimensions (保留 cc_manual_override 人工锁定)", "en": "4. PATCH cc_userorgdimensions (preserving manual overrides)" }
+    },
+    {
+      "from": "cmr-eng", "to": "dv-hub",
+      "label": { "zh": "5. 查 systemusers?$expand=systemuserroles_association 校验真实角色", "en": "5. Query systemuserroles_association to enforce live RBAC" }
+    },
+    {
+      "from": "cmr-eng", "to": "dv-hub",
+      "label": { "zh": "6. 实时读取 6 张表（含财务上传的成本中心覆写与分账策略）", "en": "6. Fetch all 6 tables live (including finance overrides & policies)" }
+    },
+    {
+      "from": "cmr-eng", "to": "cmr-eng",
+      "label": { "zh": "7. 按 (Env, Agent, Date) 切片执行口径 A (LRM) / 口径 B (差额池)", "en": "7. Run per-(Env, Agent, Date) Mode A (LRM) or Mode B (Pool)" }
+    },
+    {
+      "from": "cmr-eng", "to": "cmr-eng",
+      "label": { "zh": "8. 零转录 Flow/AI Tools 落入 OwnerFallbackPool，导出 16 列月结 CSV", "en": "8. Route zero-transcript Flows to OwnerFallbackPool & export 16-col CSV" }
+    }
+  ]
+}

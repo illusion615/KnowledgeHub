@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "type": "sequence",
+  "title": {
+    "zh": "维度 ① By Environment 数据获取、配额校验与入库时序",
+    "en": "Dimension 1 (By Environment) Acquisition, Quota Verification & Upsert Sequence"
+  },
+  "layout": {
+    "width": 1440,
+    "participantWidth": 228,
+    "participantHeight": 58,
+    "messageStartY": 134,
+    "messageGap": 62,
+    "marginX": 90,
+    "marginY": 24,
+    "showTitle": false,
+    "showCanvas": false
+  },
+  "participants": [
+    { "id": "sync", "label": { "zh": "Track 1 同步器", "en": "Track 1 Collector" } },
+    { "id": "pp-rep", "label": { "zh": "Licensing Reports API", "en": "Licensing Reports API" } },
+    { "id": "pp-env", "label": { "zh": "Env & Billing Policies API", "en": "Env & Billing Policies API" } },
+    { "id": "dv-hub", "label": { "zh": "Wells Dev Dataverse", "en": "Host Dataverse Hub" } },
+    { "id": "cmr-ui", "label": { "zh": "CMR 前端看板", "en": "CMR Live Dashboard" } }
+  ],
+  "messages": [
+    {
+      "from": "sync", "to": "pp-rep",
+      "label": { "zh": "1. POST BillingDetailsPerEnvironment (Daily, 2024-10-01)", "en": "1. POST BillingDetailsPerEnvironment (Daily, 2024-10-01)" }
+    },
+    {
+      "from": "pp-rep", "to": "sync", "kind": "response",
+      "label": { "zh": "2. 返回 202 Accepted + Location 与 Retry-After", "en": "2. 202 Accepted + Location & Retry-After headers" }
+    },
+    {
+      "from": "sync", "to": "pp-rep",
+      "label": { "zh": "3. 轮询 GET Location 直至 Succeeded ➔ 下载 Gzip CSV", "en": "3. Poll GET Location until Succeeded -> download Gzip CSV" }
+    },
+    {
+      "from": "sync", "to": "pp-env",
+      "label": { "zh": "4. GET environments & licensing/billingPolicies", "en": "4. GET environments & licensing/billingPolicies" }
+    },
+    {
+      "from": "pp-env", "to": "sync", "kind": "response",
+      "label": { "zh": "5. 返回环境类型、子环境 URL 与 PAYG Azure 订阅 ID", "en": "5. Return env type, Dataverse URL & PAYG subscription ID" }
+    },
+    {
+      "from": "sync", "to": "sync",
+      "label": { "zh": "6. 真实配额落库（0 则存 0，禁止伪造 1000 或向上取整包数）", "en": "6. Keep real quota (0 stays 0; never fabricate 1000 or round packs up)" }
+    },
+    {
+      "from": "sync", "to": "dv-hub",
+      "label": { "zh": "7. PATCH cc_environmentregistries(cc_environment_id='...')", "en": "7. PATCH cc_environmentregistries(cc_environment_id='...')" }
+    },
+    {
+      "from": "cmr-ui", "to": "dv-hub",
+      "label": { "zh": "8. CMR SSO 实时 $select 查库，quota=0 渲染为 unbounded 共享池", "en": "8. Live CMR SSO $select; render quota=0 as unbounded pool/PAYG" }
+    }
+  ]
+}

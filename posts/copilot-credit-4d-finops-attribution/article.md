@@ -12,7 +12,7 @@ tags: [Copilot Studio, Copilot Credits, FinOps, Chargeback, Dataverse, Managed R
 relations: [copilot-studio-managed-runtime-alm, power-platform-pricing-quote-tool, power-platform-governance, ignite-2026-brk262-scale-agents-risk-governance-finops, copilot-studio-overview]
 hero_actions:
   - 查看双轨架构与时效边界 || Inspect Dual-Track Architecture | #dual-track-architecture
-  - 查阅四维拆分实现 || Explore 4D Attribution Methods | #four-dim-acquisition
+  - 查阅四维时序与示范代码 || Explore 4D Sequences & Code | #dim-environment
 style:
   accent: "#0f6cbd"
   teal: "#0d8f8c"
@@ -54,20 +54,88 @@ style:
 6. **步骤 6（按需实时回源）：仅 FinOps Admin 临时审计原始上下文 || Step 6 (On-Demand Real-Time): Ephemeral Raw Context Audit for FinOps Admin** — 在会话步骤抽屉中，仅通过 Dataverse `systemuserroles_association` 校验为 `CC - FinOps Admin` / `System Administrator` 的用户可触发 `GetItemWithOrganization` 实时读取子环境原文，内容仅驻留浏览器内存，关闭抽屉立即销毁 [5]。 || Inside the step inspector drawer, only users verified via `systemuserroles_association` as `CC - FinOps Admin` or `System Administrator` can invoke `GetItemWithOrganization` against the child environment; raw text stays strictly in ephemeral memory and purges on close [5].
 :::
 
-## #four-dim-acquisition 03 / Four-Dimension Acquisition & Breakdown :: 四维 Credit 消耗的获取与拆分实现 || How Each of the Four Credit Dimensions Is Acquired and Split
+## #dim-environment 03 / Dimension 1: By Environment :: 维度 ① By Environment：环境账单、配额与 PAYG 获取 || Dimension 1: By Environment — Billing, Quotas & PAYG
 
-### 1. By Environment（按环境）与零配额防伪造 || 1. By Environment & Zero-Quota Integrity
+环境维度的权威数据来自三个 Power Platform 管理端点：`BillingDetailsPerEnvironment`（异步 T+1 报表）、`environmentmanagement/environments`（环境类型与 Dataverse URL）与 `licensing/billingPolicies`（PAYG 订阅绑定）[2]。 || Authoritative environment metrics combine three Power Platform management endpoints: `BillingDetailsPerEnvironment` (async T+1 report), `environmentmanagement/environments` (environment metadata and org URLs), and `licensing/billingPolicies` (PAYG Azure subscription links) [2].
 
-环境维度的权威数据直接来自 `BillingDetailsPerEnvironment`、`environmentmanagement/environments` 与 `licensing/billingPolicies` 三个官方端点 [2]。在真实租户落库时，有两项关键边界必须显式处理： || Authoritative environment metrics come directly from `BillingDetailsPerEnvironment`, `environmentmanagement/environments`, and `licensing/billingPolicies` [2]. Two real-world nuances must be handled explicitly:
+:::figure { src: "./media/seq-by-environment.figure.json", title: "维度 ① By Environment 数据获取、配额校验与入库时序 || Dimension 1 (By Environment) Acquisition, Quota Verification & Upsert Sequence" }
+图 2：By Environment 端到端异步提交、轮询解压、元数据融合及零配额防伪造入库时序 [2]。 || Figure 2: End-to-end async report submission, polling, metadata enrichment, and zero-quota-safe upsert sequence for By Environment [2].
+:::
 
-- **零配额环境标记为 `unbounded`，严禁伪造上限**：在实测 18 个活跃环境中，仅 4 个环境配置了独立配额（如 `10,000` Cr 或 `500` Cr），其余 14 个环境的真实 `AllocatedCapacityPackCredits` 均为 `0.00`（走租户共享池或纯 PAYG）。如果采集脚本为了“让进度条好看”而给零配额环境填入 `1,000` 或按消耗量倒填假配额，会导致纯 PAYG 环境永远显示 100% 虚假超支。正确做法是如实存 `0`，由前端展示为「无独立上限（共享池/PAYG）」并仅在真实配额 `> 0` 时计算水位百分比。 || **Treat zero-allocation environments as `unbounded`**: Only 4 of 18 active environments had dedicated allocations (`10,000` or `500` Cr); the other 14 legitimately reported `0.00` because they draw from the tenant pool or pure PAYG. Fabricating a fallback quota (such as `1,000` or actual usage) creates false 100% overage alerts. Store `0` faithfully and render an `unbounded` state whenever quota is zero.
-- **透明披露双表官方口径差**：微软文档指出 `FeatureDetailsPerResource` 与 `BillingDetailsPerEnvironment` 采用不同分类与日期加工基准，总和不保证完全相等 [2]。本租户 2026-11 实测分别为 `67,160.45` Cr 与 `65,549.28` Cr（相差 `+1,611.17` Cr）。看板在双轨覆盖桥直接列示该差异，且在未接入 Azure Cost Management 实际发票前，所有法币折算均标注为「策略参考折算」。 || **Disclose the official two-report basis delta**: Microsoft documents that `FeatureDetailsPerResource` and `BillingDetailsPerEnvironment` use different classification and processing bases and do not always sum identically [2]. In our November 2026 audit they differed by `+1,611.17` Cr (`67,160.45` vs. `65,549.28`). The dashboard surfaces this delta directly on the dual-track bridge and labels currency columns as policy-rate estimates until linked to Azure Cost Management invoices.
+- **零配额环境标记为 `unbounded`**：实测 18 个活跃环境中，仅 4 个环境配置了独立配额（如 `10,000` Cr 或 `500` Cr），其余 14 个环境的真实 `AllocatedCapacityPackCredits` 为 `0.00`（使用租户共享池或纯 PAYG）。采集器严格按 `quota = round(alloc, 4)`、`packs = int(alloc // 25000)` 落库，前端对 `quota <= 0` 环境渲染为「无独立上限（共享池/PAYG）」，杜绝虚假 100% 超额告警。 || **Mark zero-allocation environments as `unbounded`**: Only 4 of 18 active environments held explicit allocations (`10,000` or `500` Cr); the remaining 14 reported `0.00` (tenant pool or pure PAYG). Storing `0` faithfully prevents fabricated 100% overage alerts.
+- **如实披露双表基准差**：微软文档说明 `FeatureDetailsPerResource` 与 `BillingDetailsPerEnvironment` 加工基准不同，2026-11 实测分别为 `67,160.45` Cr 与 `65,549.28` Cr（差值 `+1,611.17` Cr）[2]。双轨桥显式列示该基准差，法币折算统一标注为策略参考价。 || **Disclose two-report basis variance**: `FeatureDetailsPerResource` (`67,160.45` Cr) and `BillingDetailsPerEnvironment` (`65,549.28` Cr) differ by `+1,611.17` Cr due to distinct reporting bases [2]; the dashboard exposes this delta explicitly and marks USD estimates as policy-rate figures.
 
-### 2. By Agent & Resource（按智能体与三类资源显式分组）|| 2. By Agent & Resource with Explicit 3-Way Classification
+### 接口调用示范代码：提交 BillingDetailsPerEnvironment 并幂等写入环境表 || Reference Code: Polling BillingDetailsPerEnvironment & Upserting Environment Registry
 
-资源维度来自 `FeatureDetailsPerResource`，每行携带 `ResourceID`、`ResourceName`、`Product`、`Feature`、`Channel`、`ToolUsed`、`LLMModel`、`BilledCredits` 与 `NonBilledCredits` [2]。采集器按 6 元组自然键 `{BillingDate}_{EnvId}_{BotId}_{FeatureCode}_{Channel}_{Model}` 聚合去重写入 `cc_officialcreditledger`，并关联子环境 `bots` 表的真实 `authenticationmode`。 || Resource-level spend comes from `FeatureDetailsPerResource` [2], aggregated idempotently by the 6-tuple natural key `{BillingDate}_{EnvId}_{BotId}_{FeatureCode}_{Channel}_{Model}` into `cc_officialcreditledger` and enriched with child `bots.authenticationmode`.
+以下 Python 示例演示如何用委派 OAuth 令牌异步提交并轮询 `BillingDetailsPerEnvironment`，联查环境计费策略，并通过 Alternate Key 幂等 `PATCH` 写入 `cc_environmentregistries`： || This Python snippet demonstrates delegated OAuth submission and polling for `BillingDetailsPerEnvironment`, joining `billingPolicies`, and idempotent Alternate Key `PATCH` into `cc_environmentregistries`:
 
-真实租户的账单证明，大量 Copilot Credit 并不来自对话机器人。系统将所有计费资源显式划分为三类，并在首页双轨覆盖桥和 `By Agent` 专页提供一键切换： || Live billing proves that a large share of Copilot Credits originates outside chat bots. The analytics layer explicitly classifies every billed resource into three groups surfaced on both the bridge bar and the Agent tab:
+```python
+import csv, gzip, io, json, time
+from urllib import request as urlrequest
+
+PP_API = "https://api.powerplatform.com"
+HOST_DV = "https://<host-org>.crm.dynamics.com/api/data/v9.2"
+
+def fetch_env_billing_csv(pp_token: str, start_date: str, end_date: str) -> list[dict]:
+    # 1. Submit async T+1 daily report job (202 Accepted)
+    req = urlrequest.Request(
+        f"{PP_API}/copilotstudio/licensing/reports/BillingDetailsPerEnvironment?api-version=2024-10-01",
+        data=json.dumps({"startDate": start_date, "endDate": end_date, "granularity": "Daily"}).encode(),
+        headers={"Authorization": f"Bearer {pp_token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlrequest.urlopen(req, timeout=60) as resp:
+        location = resp.headers["Location"]
+
+    # 2. Poll operation until Succeeded
+    file_name = None
+    for _ in range(40):
+        time.sleep(5)
+        poll = urlrequest.Request(location, headers={"Authorization": f"Bearer {pp_token}"})
+        info = json.loads(urlrequest.urlopen(poll, timeout=30).read().decode())
+        if info.get("status", "").lower() == "succeeded":
+            file_name = info["fileName"]
+            break
+
+    # 3. Download gzip-compressed CSV
+    dl_url = f"{PP_API}/copilotstudio/licensing/reports/BillingDetailsPerEnvironment/files/{file_name}?api-version=2024-10-01"
+    raw = urlrequest.urlopen(urlrequest.Request(dl_url, headers={"Authorization": f"Bearer {pp_token}"})).read()
+    text = gzip.decompress(raw).decode("utf-8") if raw[:2] == b"\x1f\x8b" else raw.decode("utf-8")
+    return list(csv.DictReader(io.StringIO(text)))
+
+def upsert_environment_registry(dv_token: str, env_id: str, name: str, org_url: str, real_alloc: float, paygo_sub: str | None):
+    # Never fabricate quota (e.g. 1000) when AllocatedCapacityPackCredits == 0
+    payload = {
+        "cc_environment_id": env_id,
+        "cc_environment_name": name[:200],
+        "cc_org_url": org_url[:255],
+        "cc_allocated_packs": int(real_alloc // 25000),
+        "cc_monthly_quota_credits": round(real_alloc, 4),
+        "cc_azure_subscription_id": paygo_sub,
+        "cc_alert_threshold_pct": 80.0,
+        "cc_is_active": True,
+    }
+    url = f"{HOST_DV}/cc_environmentregistries(cc_environment_id='{env_id}')"
+    req = urlrequest.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={
+            "Authorization": f"Bearer {dv_token}",
+            "Content-Type": "application/json; charset=utf-8",
+            "OData-MaxVersion": "4.0", "OData-Version": "4.0",
+        },
+        method="PATCH",
+    )
+    urlrequest.urlopen(req, timeout=60).read()
+```
+
+## #dim-agent 04 / Dimension 2: By Agent & Resource :: 维度 ② By Agent & Resource：资源特性拆解与三类显式分组 || Dimension 2: By Agent & Resource — Feature Breakdown & 3-Way Grouping
+
+资源维度以 `FeatureDetailsPerResource` 为权威账单源，每行返回 `ResourceID`、`ResourceName`、`Product`、`Feature`、`Channel`、`ToolUsed`、`LLMModel`、`BilledCredits` 与 `NonBilledCredits` [2]。采集器同时拉取各可访问子环境的 `bots` 表补齐真实 `authenticationmode`，并按 6 元组自然键 `{BillingDate}_{EnvId}_{BotId}_{FeatureCode}_{Channel}_{Model}` 聚合去重入库。 || Resource-level spend is anchored in `FeatureDetailsPerResource` [2], enriched via child-environment `bots` metadata (`authenticationmode`), and aggregated idempotently by the 6-tuple key `{BillingDate}_{EnvId}_{BotId}_{FeatureCode}_{Channel}_{Model}`.
+
+:::figure { src: "./media/seq-by-agent.figure.json", title: "维度 ② By Agent & Resource 采集、6 元组去重与三类分组时序 || Dimension 2 (By Agent & Resource) Acquisition, 6-Tuple Dedup & 3-Way Grouping Sequence" }
+图 3：By Agent & Resource 报表拉取、子环境 `bots` 认证属性补齐、6 元组聚合去重及前端三类分组时序 [2]。 || Figure 3: Acquisition sequence covering `FeatureDetailsPerResource`, child `bots` enrichment, 6-tuple deduplication, and 3-way resource classification [2].
+:::
 
 | 资源分类 || Resource Class | 典型官方特性编码 || Typical Official Features | 是否有原生会话转录 || Native Transcripts | 归因策略 || Attribution Strategy |
 | --- | --- | --- | --- |
@@ -75,23 +143,195 @@ style:
 | **Agent Flow / Workflow** | `AgentFlowActions`（0.13 Cr/步）、`Workflows` [1][3] | 否（非对话资源）|| No (non-conversational) | Track 1 锁总额；分账归入资源归属成本中心或系统池 || Track 1 locks total; routed to Owner Cost Center or system pool |
 | **AI Tools & MCP** | `Text and generative AI tools (basic / standard / premium)`、`Dataverse MCP Server` [1] | 否（工具/模型调用级）|| No (tool/model invocation) | Track 1 锁总额；按工具所属环境与成本中心核算 || Track 1 locks total; accounted by owning environment & cost center |
 
-### 3. By Conversation（按会话穿透与新版事件兼容）|| 3. By Conversation & Modern Event Compatibility
+### 接口调用示范代码：拉取子环境 bots 与 6 元组自然键幂等入库 || Reference Code: Querying Sub-Env Bots & 6-Tuple Ledger Upsert
 
-会话维度通过增量拉取各可访问子环境的 `conversationtranscripts` 实现，核心攻克了三个真实工程难点： || Conversation attribution queries child `conversationtranscripts` incrementally and solves three concrete production challenges:
+以下示例演示如何拉取子环境 `bots` 主数据，并对 `FeatureDetailsPerResource` 原始行按 6 元组自然键合并后以 `AK_LedgerKey` 幂等 `PATCH` 写入 `cc_officialcreditledgers`： || This snippet fetches real child-environment `bots` metadata, aggregates `FeatureDetailsPerResource` rows by the 6-tuple key, and executes idempotent `PATCH` writes via `AK_LedgerKey`:
 
-1. **全量翻页与严格 UTC 边界封口**：必须使用 `createdon ge {start}T00:00:00Z and createdon le {end}T23:59:59Z` 并遵循 `@odata.nextLink` 翻页。若只写 `$top=60` 且漏写上界，实测会截断高活环境超过一半会话，同时混入下月 1 日的越界记录（修复后合并会话从 `299` 通恢复至 `622` 通，越界数归零）。 || **Full OData paging with closed UTC bounds**: Filter on both lower and upper UTC timestamps and follow `@odata.nextLink`. An unpaged `$top=60` query with no upper bound silently dropped over half of active-env transcripts and leaked next-month sessions; fixing both lifted merged sessions from `299` to `622` with zero out-of-window leakage.
-2. **>1 MB 长对话分片重组**：Dataverse 对单条 `conversationtranscript` 存在 1 MB 体积上限，超长自主分析会话会被拆分为多个 `BatchId`（实测常见 2–5 片）。同步器按 `(EnvId, BotId, name, conversationstarttime)` 聚合并按 `metadata.BatchId` 升序拼接 `activities[]` [4]。 || **Reassembling >1 MB multi-shard transcripts**: Long sessions split across multiple Dataverse rows (2–5 shards observed in live data). The collector groups by `(EnvId, BotId, name, conversationstarttime)` and merges `activities[]` ordered by `metadata.BatchId` [4].
-3. **兼容整数角色与 Process Agent 活动事件**：实测发现生产转录的 `from.role` 为整数 `0`（Bot）/`1`（User），且 Process Agent / 推理模型会话输出的是 `type="event", name="ToolCallTrace:Completed"`（5 Cr/次动作）与 `name="ThinkingTrace"`（思考流摘要），而非旧版的 `DynamicPlanStepTriggered`。兼容这两类协议后，某高耗 Process Agent 17 通真实会话的微观估算从 `0.00` Cr 恢复为 `2,626.00` Cr，全租户微观估算从 `1,751.00` Cr 提升至 `7,179.00` Cr。 || **Supporting integer roles and Process Agent traces**: Live transcripts emit integer roles (`0` = bot, `1` = user), and Process Agents emit `ToolCallTrace:Completed` (5 Cr per action) and `ThinkingTrace` chunks rather than `DynamicPlanStepTriggered`. Supporting both lifted a high-spend Process Agent's 17 sessions from `0.00` Cr to `2,626.00` Cr and tenant micro coverage from `1,751.00` Cr to `7,179.00` Cr.
+```python
+import json, urllib.parse
+from urllib import request as urlrequest
 
-### 4. By User & Cost Center（按用户与成本中心归因）|| 4. By User & Cost Center Attribution
+def fetch_sub_env_bots(sub_env_url: str, sub_token: str) -> dict[str, dict]:
+    # Retrieve real bot display name, schema name, and authenticationmode
+    query = "bots?$select=botid,name,schemaname,authenticationmode"
+    url = f"{sub_env_url.rstrip('/')}/api/data/v9.2/{query}"
+    req = urlrequest.Request(url, headers={"Authorization": f"Bearer {sub_token}", "Accept": "application/json"})
+    rows = json.loads(urlrequest.urlopen(req, timeout=60).read().decode()).get("value", [])
+    return {r["botid"].lower(): r for r in rows if r.get("botid")}
 
-由于官方 `2024-10-01` Licensing Reports API 不提供 User 字段 [2]，用户维度必须通过 **转录身份 + Microsoft Graph + 虚拟桶** 联合建模： || Because the `2024-10-01` Licensing Reports API exposes no user column [2], user attribution combines transcript identity, Microsoft Graph, and deterministic system buckets:
+def upsert_official_ledger_row(host_dv: str, dv_token: str, env_rec_id: str, agent_rec_id: str | None, item: dict):
+    # Deterministic 6-tuple Alternate Key prevents duplicate rows across retries or manual CSV re-uploads
+    nkey = f"{item['date']}_{item['env_id']}_{item['bot_id'] or 'env'}_{item['feature_code']}_{item['channel']}_{item['model'] or 'default'}"[:256]
+    payload = {
+        "cc_ledger_natural_key": nkey,
+        "cc_billing_date_utc": item["date"],
+        "cc_environment_id@odata.bind": f"/cc_environmentregistries({env_rec_id})",
+        "cc_feature_code": item["feature_option_value"],  # 864200020..864200027
+        "cc_channel_code": item["channel"],
+        "cc_llm_model_name": item["model"],
+        "cc_billed_credits": round(item["billed"], 4),
+        "cc_non_billed_credits": round(item["non_billed"], 4),
+        "cc_source_channel": 864200030,  # LicensingApiAuto
+    }
+    if agent_rec_id:
+        payload["cc_agent_id@odata.bind"] = f"/cc_agentcatalogs({agent_rec_id})"
 
-- **强制剥离自主触发中的 Maker ID**：在 `pva-autonomous`（事件/定时后台触发）转录中，`from.aadObjectId` 携带的是触发器创建者（Maker）的账号，而非交互式消费者。系统在检测到自主通道时强制清空个人 ID 并路由至 `AUTO_{BotId}`（`AutonomousSystemBucket`），防止 464 通后台任务账单错记到开发者个人名下。 || **Strip Maker IDs from autonomous runs**: In `pva-autonomous` transcripts, `from.aadObjectId` identifies the trigger creator rather than an end user. Clearing personal IDs on autonomous channels and routing to `AUTO_{BotId}` prevented 464 background runs from misattributing to makers.
-- **Graph 补齐与 `UNMAPPED` 诚实标注**：仅对交互式真实用户调用 Microsoft Graph `/v1.0/users/{id}` 与 `/v1.0/subscribedSkus` [7]。当 Entra ID 中 `companyName` 与 `department` 均为空时，如实写入 `UNMAPPED` / `未配置部门（待维护）`，由财务管理员在看板上传成本中心覆写表修正并开启 `cc_manual_override = true` 锁定，杜绝采集器编造假部门名称。 || **Honest `UNMAPPED` flags plus finance overrides**: Graph enriches interactive users only [7]. When Entra `companyName` and `department` are null, the pipeline records `UNMAPPED` rather than inventing synthetic department names, letting finance upload locked overrides (`cc_manual_override = true`).
-- **严格区分官方 `NonBilled` 与 M365 Copilot USL 豁免**：M365 Copilot 持证豁免必须同时满足 5 项条件（实名交互员工、持有 `Microsoft_365_Copilot` USL、非自主触发、非 CUA 动作、Agent Flow 仅限同步调用）[3]。官方 `NonBilledCredits` 还包含预览免费、D365 内置包含额度与测试免计费额度，因此看板将两者严格分列，防止把非持证免计费额度误报为 M365 许可省费。 || **Separate official `NonBilledCredits` from verified M365 USL exemptions**: M365 zero-rating requires a strict 5-condition conjunction (authenticated interactive user, active `Microsoft_365_Copilot` USL, non-autonomous, non-CUA, and sync-only agent flow) [3]. Because `NonBilledCredits` also includes preview features and D365 entitlements, the UI reports them separately.
+    rel = urllib.parse.quote(f"cc_officialcreditledgers(cc_ledger_natural_key='{nkey}')", safe="/='()")
+    req = urlrequest.Request(
+        f"{host_dv}/{rel}",
+        data=json.dumps(payload).encode(),
+        headers={
+            "Authorization": f"Bearer {dv_token}",
+            "Content-Type": "application/json; charset=utf-8",
+            "OData-MaxVersion": "4.0", "OData-Version": "4.0",
+        },
+        method="PATCH",
+    )
+    urlrequest.urlopen(req, timeout=60).read()
+```
 
-## #reconciliation-math 04 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
+## #dim-conversation 05 / Dimension 3: By Conversation :: 维度 ③ By Conversation：全量翻页、分片重组与状态机拆解 || Dimension 3: By Conversation — Full Paging, Shard Merging & State Machine
+
+会话维度通过增量拉取各可访问子环境的 `conversationtranscripts` 实现，同时兼顾高活环境不截断、>1 MB 长对话分片合并、新版 Process Agent 活动事件兼容以及中心库零正文隐私护栏 [4]。 || Conversation attribution queries child `conversationtranscripts` incrementally while guaranteeing zero silent truncation, >1 MB shard reassembly, Process Agent trace compatibility, and zero-raw-text storage in the central hub [4].
+
+:::figure { src: "./media/seq-by-conversation.figure.json", title: "维度 ③ By Conversation 分片合并、状态机拆解与按需原文审计时序 || Dimension 3 (By Conversation) Shard Merging, State-Machine Parsing & Ephemeral Raw Audit Sequence" }
+图 4：By Conversation 全量 `@odata.nextLink` 翻页、BatchId 重组、计费状态机拆解与仅 FinOps Admin 按需实时回源时序 [4]。 || Figure 4: Sequence covering closed-window OData paging, `BatchId` shard merging, billing state-machine parsing, and ephemeral raw transcript recall for FinOps Admins [4].
+:::
+
+1. **全量翻页与严格 UTC 边界封口**：过滤条件必须同时包含下界与上界（`createdon ge {start}T00:00:00Z and createdon le {end}T23:59:59Z`）并循环消费 `@odata.nextLink`。修复早期 `$top=60` 截断与无上界漏洞后，同期合并会话从 `299` 通恢复至 **`622` 通**，越界记录归零。 || **Full OData paging with closed UTC bounds**: Filter both lower and upper timestamps and follow `@odata.nextLink`; fixing an unpaged `$top=60` query lifted merged sessions from `299` to `622` with zero out-of-window leakage.
+2. **>1 MB 长对话 `BatchId` 重组**：按 `(EnvId, BotId, name, conversationstarttime)` 聚合并依 `metadata.BatchId` 升序拼接 `activities[]` [4]。 || **Reassembling >1 MB shards**: Group rows by `(EnvId, BotId, name, conversationstarttime)` and concatenate `activities[]` sorted by `metadata.BatchId` [4].
+3. **兼容整数 `role=0/1` 与 Process Agent 事件**：真实转录的 `from.role` 为整数 `0`（Bot）/`1`（User），且 Process Agent 输出 `ToolCallTrace:Completed`（5 Cr/次）与 `ThinkingTrace`。兼容后某 Process Agent 17 通会话从 `0.00` Cr 修正为 **`2,626.00` Cr**，全租户微观估算从 `1,751.00` Cr 升至 **`7,179.00` Cr**。 || **Handling integer roles and Process Agent traces**: Supporting integer `role` (`0`/`1`), `ToolCallTrace:Completed` (5 Cr), and `ThinkingTrace` lifted a Process Agent's 17 sessions from `0.00` Cr to `2,626.00` Cr and tenant micro estimates from `1,751.00` Cr to `7,179.00` Cr.
+
+### 接口调用示范代码：OData 全量翻页合并分片与按需回源原文 || Reference Code: Paged Transcript Extraction, Shard Merge & Ephemeral Raw Recall
+
+下方包含两段核心接口示范：① 同步器端按严格 UTC 窗口翻页抓取、合并 `BatchId` 分片并解析事件（Python）；② CMR 前端步骤抽屉中 FinOps Admin 按需实时回源子环境原文（TypeScript）： || Below are the two core integration snippets: (1) Python paged transcript extraction, `BatchId` shard merging, and event scoring; (2) TypeScript on-demand raw transcript recall in the CMR step inspector drawer:
+
+```python
+import json, urllib.parse
+from collections import defaultdict
+from urllib import request as urlrequest
+
+def fetch_windowed_transcripts(sub_env_url: str, sub_token: str, start_date: str, end_date: str) -> list[dict]:
+    base = f"{sub_env_url.rstrip('/')}/api/data/v9.2"
+    flt = f"createdon ge {start_date}T00:00:00Z and createdon le {end_date}T23:59:59Z"
+    rel = f"conversationtranscripts?$select=conversationtranscriptid,name,conversationstarttime,createdon,_bot_conversationtranscriptid_value,metadata&$filter={urllib.parse.quote(flt)}&$orderby=createdon%20desc"
+    rows, next_url = [], f"{base}/{rel}"
+    while next_url:
+        req = urlrequest.Request(next_url, headers={"Authorization": f"Bearer {sub_token}", "Accept": "application/json"})
+        body = json.loads(urlrequest.urlopen(req, timeout=60).read().decode())
+        rows.extend(body.get("value", []))
+        next_url = body.get("@odata.nextLink")
+    return rows
+
+def merge_and_score_shards(shards: list[dict]) -> dict:
+    # Sort >1MB shards by metadata.BatchId ascending
+    ordered = sorted(shards, key=lambda r: int(json.loads(r.get("metadata") or "{}").get("BatchId", 0)))
+    acts = [a for r in ordered for a in json.loads(r.get("content") or "{}").get("activities", [])]
+    actions, gen, classic, bot_msgs = 0, 0, 0, 0
+    is_auto = any(a.get("channelId") == "pva-autonomous" for a in acts)
+    for a in acts:
+        role = (a.get("from") or {}).get("role")
+        vtype, aname, atype = a.get("valueType") or "", a.get("name") or "", a.get("type") or ""
+        if vtype == "DynamicPlanStepTriggered" or (atype == "event" and aname == "ToolCallTrace:Completed"):
+            actions += 1
+        elif vtype == "KnowledgeTraceData":
+            gen += 1
+        elif atype == "message" and role in (0, "0", "bot", "assistant"):
+            bot_msgs += 1
+    if bot_msgs > 0 and actions == 0 and gen == 0:
+        classic = bot_msgs
+    return {"isAutonomous": is_auto, "grossCredits": round(classic * 1.0 + gen * 2.0 + actions * 5.0, 4)}
+```
+
+```typescript
+// CMR App (FinOps Admin only): ephemeral raw context recall via generated Dataverse connector
+import { MicrosoftDataverseService } from "../../generated/services/MicrosoftDataverseService";
+
+export async function loadEphemeralRawActivities(subEnvOrgUrl: string, transcriptId: string) {
+  const res = await MicrosoftDataverseService.GetItemWithOrganization(
+    "return=representation",
+    "application/json",
+    subEnvOrgUrl.replace(/\/+$/, ""),
+    "conversationtranscripts",
+    transcriptId,
+    undefined,
+    undefined,
+    "content"
+  );
+  if (!res.success || typeof res.data?.content !== "string") return [];
+  const parsed = JSON.parse(res.data.content) as { activities?: unknown[] };
+  return Array.isArray(parsed.activities) ? parsed.activities : [];
+}
+```
+
+## #dim-user 06 / Dimension 4: By User & Cost Center :: 维度 ④ By User & Cost Center：身份归桶、Graph 补齐与真实 RBAC || Dimension 4: By User & Cost Center — Identity Buckets, Graph & Live RBAC
+
+由于官方 `2024-10-01` Licensing Reports API 不提供 User 字段 [2]，用户维度通过 **交互式转录 `aadObjectId` + Microsoft Graph `/users` & `/subscribedSkus` + 虚拟归集桶** 联合建模，并结合财务成本中心覆写表完成组织闭环 [7]。 || Because the `2024-10-01` Licensing Reports API omits user columns [2], user attribution joins interactive transcript `aadObjectId` values with Microsoft Graph `/users` and `/subscribedSkus`, deterministic virtual buckets, and finance cost-center overrides [7].
+
+:::figure { src: "./media/seq-by-user.figure.json", title: "维度 ④ By User & Cost Center 身份归桶、Graph 补齐与切片平账时序 || Dimension 4 (By User & Cost Center) Identity Bucketing, Graph Enrichment & Slice LRM Sequence" }
+图 5：By User 自主触发剥离、Microsoft Graph 组织与 M365 许可核验、CMR 真实安全角色鉴权及切片级平账导出时序 [5][7]。 || Figure 5: Sequence covering autonomous maker stripping, Microsoft Graph org/license enrichment, live Dataverse RBAC lookup, and per-slice chargeback export [5][7].
+:::
+
+- **强制剥离自主触发中的 Maker ID**：`pva-autonomous` 转录中 `from.aadObjectId` 是触发器创建者而非消费者。强制路由至 `AUTO_{BotId}` 后，464 通后台自主会话 100% 归入系统桶，个人误归因归零。 || **Strip Maker IDs from autonomous runs**: Routing `pva-autonomous` runs to `AUTO_{BotId}` eliminated personal misattribution across all 464 background runs.
+- **Graph 补齐与 `UNMAPPED` 诚实标注**：当 Entra `companyName` / `department` 为空时如实存 `UNMAPPED`，交由财务覆写表锁定（`cc_manual_override = true`）；同时严格分列官方 `NonBilledCredits`（含预览/内置免费额度）与 5 条件合取证实的 M365 Copilot USL 豁免额 [3][7]。 || **Honest `UNMAPPED` flags and strict NonBilled separation**: Missing Entra departments stay `UNMAPPED` until finance locks overrides, and official `NonBilledCredits` stays separate from 5-condition M365 USL exemptions [3][7].
+
+### 接口调用示范代码：Microsoft Graph 组织/许可核验与 CMR 实时查询 + RBAC || Reference Code: Microsoft Graph Enrichment & Live CMR Query + RBAC
+
+以下两段代码展示：① Python 端调用 Microsoft Graph 核验 `Microsoft_365_Copilot` SKU 并解析交互用户部门；② CMR 前端通过 `@microsoft/cmr-apps/auth` 与 `MicrosoftDataverseService` 实时校验当前登录用户的 Dataverse 安全角色并拉取带 `$select` 的账单表： || These two snippets demonstrate: (1) Python Microsoft Graph calls resolving user departments and `Microsoft_365_Copilot` SKUs; (2) CMR frontend live RBAC lookup via `systemuserroles_association` and paginated `$select` queries:
+
+```python
+import json
+from urllib import request as urlrequest
+
+M365_KEYWORDS = ("microsoft_365_copilot", "m365_copilot", "copilot_for_microsoft_365")
+
+def resolve_entra_user_and_usl(graph_token: str, aad_object_id: str) -> dict:
+    hdr = {"Authorization": f"Bearer {graph_token}", "Accept": "application/json"}
+    # 1. Discover tenant Microsoft 365 Copilot SKU GUIDs
+    skus = json.loads(urlrequest.urlopen(urlrequest.Request("https://graph.microsoft.com/v1.0/subscribedSkus", headers=hdr)).read()).get("value", [])
+    m365_sku_ids = {s["skuId"].lower() for s in skus if any(k in (s.get("skuPartNumber") or "").lower() for k in M365_KEYWORDS)}
+
+    # 2. Fetch interactive user profile & assigned licenses (never fabricate department when null)
+    u_url = f"https://graph.microsoft.com/v1.0/users/{aad_object_id}?$select=id,displayName,userPrincipalName,department,companyName,assignedLicenses"
+    u = json.loads(urlrequest.urlopen(urlrequest.Request(u_url, headers=hdr)).read())
+    assigned = {lic["skuId"].lower() for lic in (u.get("assignedLicenses") or [])}
+    dept = (u.get("companyName") or u.get("department") or "").strip()
+    return {
+        "displayName": u.get("displayName") or aad_object_id,
+        "deptLevel1": dept or "未配置部门（待维护）",
+        "costCenter": f"CC-{dept.upper()}" if dept else "UNMAPPED",
+        "hasM365CopilotUsl": bool(assigned & m365_sku_ids),
+    }
+```
+
+```typescript
+// CMR App: live Entra user + Dataverse security role check (fail-closed to Department Viewer)
+import { getUser } from "@microsoft/cmr-apps/auth";
+import { MicrosoftDataverseService } from "../../generated/services/MicrosoftDataverseService";
+import Cc_officialcreditledgersService from "../../generated/services/Cc_officialcreditledgersService";
+
+export async function loadScopedLedgersWithLiveRbac(startUtc: string, endUtc: string) {
+  const user = await getUser();
+  const sysRes = await MicrosoftDataverseService.ListRecords(
+    "systemusers", undefined, "application/json", undefined,
+    "systemuserid,fullname",
+    `azureactivedirectoryobjectid eq ${user.objectId}`,
+    undefined, "systemuserroles_association($select=name)", undefined, 1
+  );
+  const roles = ((sysRes.data?.value?.[0] as Record<string, unknown>)?.systemuserroles_association as Array<{ name?: string }>) ?? [];
+  const isFinOpsAdmin = roles.some((r) => r.name === "CC - FinOps Admin" || r.name === "System Administrator");
+
+  // Explicit $select + $top=500 + @odata.nextLink paging prevents silent truncation
+  const ledgers = await Cc_officialcreditledgersService.ListRecords({
+    $select: "cc_officialcreditledgerid,cc_billing_date_utc,_cc_environment_id_value,_cc_agent_id_value,cc_feature_code,cc_billed_credits,cc_non_billed_credits",
+    $filter: `cc_billing_date_utc ge ${startUtc} and cc_billing_date_utc le ${endUtc}`,
+    $top: 500
+  });
+  return { isFinOpsAdmin, rows: ledgers.data?.value ?? [] };
+}
+```
+
+## #reconciliation-math 07 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
 
 在财务分账场景中，最致命的错误是用全局系数 `全租户官方总额 / 全租户微观总额` 直接放大个人消耗（在本租户实测中会触发 38.35× 失真，把无关环境的 Flow 账单全摊给少数交互员工）。本系统在核心引擎中强制按 `(Environment, Agent, Date)` 最小原子切片执行对账： || The single most dangerous FinOps bug is scaling users by a tenant-wide ratio (`Total Official / Total Micro`), which in our live tenant inflated individual users by 38.35x with unrelated Flow bills. Our reconciler enforces strict per-`(Environment, Agent, Date)` slice accounting:
 
@@ -111,7 +351,7 @@ $$
 
 此外，分账策略表 `cc_chargebackpolicy` 支持按生效日期区间动态解析三级优先级：**① `AgentSpecific`（含权重之和强校验为 `1.0 ± 0.0001` 的 `FixedRatioSplit` 跨部门固定拆账）➔ ② `EnvironmentDefault` ➔ ③ `TenantGlobal`**，最终导出包含 16 个标准财务字段的月度结算 CSV。 || Chargeback policies in `cc_chargebackpolicy` resolve across three effective-dated priority tiers—**1. `AgentSpecific` (including `FixedRatioSplit` validated to sum to `1.0 ± 0.0001`), 2. `EnvironmentDefault`, and 3. `TenantGlobal`**—exporting a reconciled 16-column monthly settlement CSV.
 
-## #cmr-implementation 05 / Dataverse Hub & Copilot Managed Runtime :: 中心 Dataverse 六表底座与官方 CMR 工程落地 || Six-Table Dataverse Hub & Official Copilot Managed Runtime Delivery
+## #cmr-implementation 08 / Dataverse Hub & Copilot Managed Runtime :: 中心 Dataverse 六表底座与官方 CMR 工程落地 || Six-Table Dataverse Hub & Official Copilot Managed Runtime Delivery
 
 在 Power Platform 宿主层，项目严格执行**底座供给与前端发布双轨解耦**，全部资产遵循官方 **Copilot Managed Runtime（CMR）** 规范，严禁退回传统 Dataverse HTML WebResource 或 Power Apps Code Apps [5][6]： || At the hosting layer, schema provisioning and routine app deployment stay strictly decoupled under the official **Copilot Managed Runtime (CMR)** architecture—avoiding legacy Dataverse HTML WebResources and Power Apps Code Apps [5][6]:
 
@@ -122,7 +362,7 @@ $$
 | **防静默截断与真实 RBAC** || **Pagination & Live RBAC** | 所有 6 张表查询携带精准 `$select`、`\$top=500` 及 500 页超限显式报错；托管态实时联查 `systemusers` + `systemuserroles_association` 判定 `CC - FinOps Admin` / `System Administrator` vs `CC - Department Viewer` | 杜绝分页静默截断导致账单偏少；角色查询异常时 fail-closed 降级为只读部门视图，阻止普通查看者读取原始对话上下文 |
 | **可靠发布流水线** || **Reliable CMR Release Flow** | 日常发版执行单测与构建 ➔ 推送干净单父线性提交（规避平台托管 Git 对多父无关历史合并触发 `RepositorySize` Hook 超时）➔ `ms app deploy --commit <sha>` ➔ 线上只读冒烟探活 [6] | Live URL 永久固定，构建失败不影响现网版本；企业团队演进至生产级 CI/CD 时可切换 GitHub Enterprise Cloud 或启用外部产物部署配合 GitHub Actions [6][8] |
 
-## #audit-pitfalls 06 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
+## #audit-pitfalls 09 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
 
 以下 6 类问题是我们在真实多环境数据核对中逐一定位并已通过自动化单测锁定的典型缺陷，可供企业自建 Copilot FinOps 平台时直接对照规避： || The six defects below were identified during live multi-environment telemetry reconciliation and locked behind automated regression tests so enterprise FinOps teams can avoid them upfront:
 

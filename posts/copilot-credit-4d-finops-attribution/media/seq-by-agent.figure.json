@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "type": "sequence",
+  "title": {
+    "zh": "维度 ② By Agent & Resource 采集、6 元组去重与三类分组时序",
+    "en": "Dimension 2 (By Agent & Resource) Acquisition, 6-Tuple Dedup & 3-Way Grouping Sequence"
+  },
+  "layout": {
+    "width": 1440,
+    "participantWidth": 228,
+    "participantHeight": 58,
+    "messageStartY": 134,
+    "messageGap": 62,
+    "marginX": 90,
+    "marginY": 24,
+    "showTitle": false,
+    "showCanvas": false
+  },
+  "participants": [
+    { "id": "sync", "label": { "zh": "Track 1 同步器", "en": "Track 1 Collector" } },
+    { "id": "pp-feat", "label": { "zh": "FeatureDetails API", "en": "FeatureDetails API" } },
+    { "id": "sub-dv", "label": { "zh": "各子环境 Dataverse", "en": "Sub-Env Dataverse" } },
+    { "id": "dv-hub", "label": { "zh": "Wells Dev Dataverse", "en": "Host Dataverse Hub" } },
+    { "id": "cmr-ui", "label": { "zh": "CMR 前端分类引擎", "en": "CMR Classifier Engine" } }
+  ],
+  "messages": [
+    {
+      "from": "sync", "to": "pp-feat",
+      "label": { "zh": "1. POST FeatureDetailsPerResource (Daily) ➔ 轮询下载 CSV", "en": "1. POST FeatureDetailsPerResource (Daily) -> poll & download CSV" }
+    },
+    {
+      "from": "pp-feat", "to": "sync", "kind": "response",
+      "label": { "zh": "2. 返回 ResourceID / Feature / Channel / LLMModel / Billed / NonBilled", "en": "2. Return ResourceID, Feature, Channel, LLMModel, Billed & NonBilled" }
+    },
+    {
+      "from": "sync", "to": "sub-dv",
+      "label": { "zh": "3. GET bots?$select=botid,name,schemaname,authenticationmode", "en": "3. GET bots?$select=botid,name,schemaname,authenticationmode" }
+    },
+    {
+      "from": "sub-dv", "to": "sync", "kind": "response",
+      "label": { "zh": "4. 返回智能体真实显示名、架构名与认证模式枚举", "en": "4. Return real bot display name, schema name & auth mode enum" }
+    },
+    {
+      "from": "sync", "to": "sync",
+      "label": { "zh": "5. 按 {Date}_{Env}_{Bot}_{Feature}_{Channel}_{Model} 聚合去重", "en": "5. Aggregate & dedup by 6-tuple natural key AK_LedgerKey" }
+    },
+    {
+      "from": "sync", "to": "dv-hub",
+      "label": { "zh": "6. PATCH cc_agentcatalogs (AK_EnvBot) & cc_officialcreditledgers", "en": "6. PATCH cc_agentcatalogs (AK_EnvBot) & cc_officialcreditledgers" }
+    },
+    {
+      "from": "cmr-ui", "to": "dv-hub",
+      "label": { "zh": "7. 实时查库并显式分为 Copilot Agent / Agent Flow / AI Tools", "en": "7. Live query & classify into Copilot Agent, Agent Flow & AI Tools" }
+    }
+  ]
+}

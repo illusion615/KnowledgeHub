@@ -1,0 +1,59 @@
+{
+  "version": 2,
+  "type": "sequence",
+  "title": {
+    "zh": "维度 ③ By Conversation 分片合并、状态机拆解与按需原文审计时序",
+    "en": "Dimension 3 (By Conversation) Shard Merging, State-Machine Parsing & Ephemeral Raw Audit Sequence"
+  },
+  "layout": {
+    "width": 1440,
+    "participantWidth": 228,
+    "participantHeight": 58,
+    "messageStartY": 134,
+    "messageGap": 62,
+    "marginX": 90,
+    "marginY": 24,
+    "showTitle": false,
+    "showCanvas": false
+  },
+  "participants": [
+    { "id": "sync", "label": { "zh": "Track 2 同步器", "en": "Track 2 Collector" } },
+    { "id": "sub-dv", "label": { "zh": "各子环境 Dataverse", "en": "Sub-Env Dataverse" } },
+    { "id": "dv-hub", "label": { "zh": "Wells Dev Dataverse", "en": "Host Dataverse Hub" } },
+    { "id": "cmr-ui", "label": { "zh": "CMR 会话与抽屉视图", "en": "CMR Session & Drawer" } }
+  ],
+  "messages": [
+    {
+      "from": "sync", "to": "sub-dv",
+      "label": { "zh": "1. GET conversationtranscripts (createdon ge/le 封口 + @odata.nextLink)", "en": "1. GET conversationtranscripts (closed UTC bounds + @odata.nextLink)" }
+    },
+    {
+      "from": "sub-dv", "to": "sync", "kind": "response",
+      "label": { "zh": "2. 返回窗口内全量元数据列表（按环境过滤 HTTP 403 跳过）", "en": "2. Return full windowed metadata (gracefully skip 403-restricted envs)" }
+    },
+    {
+      "from": "sync", "to": "sub-dv",
+      "label": { "zh": "3. 并发 GET conversationtranscripts({id})?$select=content,metadata", "en": "3. Concurrent GET conversationtranscripts({id})?$select=content,metadata" }
+    },
+    {
+      "from": "sync", "to": "sync",
+      "label": { "zh": "4. 按 (Env, Bot, Name, Start) 排序 BatchId 合并 >1MB 长对话", "en": "4. Merge >1MB shards sorted by BatchId per (Env, Bot, Name, Start)" }
+    },
+    {
+      "from": "sync", "to": "sync",
+      "label": { "zh": "5. 状态机解析整数 role=0/1、ToolCallTrace、DynamicPlan、DesignMode", "en": "5. Parse int role 0/1, ToolCallTrace, DynamicPlan & DesignMode" }
+    },
+    {
+      "from": "sync", "to": "dv-hub",
+      "label": { "zh": "6. PATCH cc_conversationcostfacts (AK_SessionKey · 零正文落库)", "en": "6. PATCH cc_conversationcostfacts (AK_SessionKey, zero raw text)" }
+    },
+    {
+      "from": "cmr-ui", "to": "dv-hub",
+      "label": { "zh": "7. 实时加载计费事实与脱敏步数摘要时间线", "en": "7. Load billing facts & sanitized step-summary timeline live" }
+    },
+    {
+      "from": "cmr-ui", "to": "sub-dv", "kind": "response",
+      "label": { "zh": "8. [仅 FinOps Admin 按需] GetItemWithOrganization 读取原文，关闭即销毁", "en": "8. [FinOps Admin only] GetItemWithOrganization raw fetch; purged on close" }
+    }
+  ]
+}
