@@ -409,7 +409,7 @@ Content-Type: application/json
 
 > **正交分账原则（Initiator ≠ Resource Owner）**：在 7 表模型中，`cc_conversationcostfact.cc_user_org_id` 应纯粹承载**互动发起者（Initiator）**，而 `cc_agentcatalog.cc_owner_cost_center` 承载**资源归属部门 / 负责人（Resource Owner）**，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。 || **Orthogonal Attribution Principle (Initiator != Resource Owner)**: Keep `cc_conversationcostfact.cc_user_org_id` strictly for the **Interaction Initiator**, while `cc_agentcatalog.cc_owner_cost_center` governs **Resource Ownership** for non-human Autonomous runs, scheduled Flows, and AI Tools. Storing both orthogonally supports both consumer-level chargeback and asset-owner governance without conflating the two.
 
-### 外部接口单轮实时 Credit 估算与实测误差回测（仿 Preview 实时提示）|| Per-Turn Real-Time Credit Estimation & Live Error Backtest (Preview-Style Indicator)
+## #d2e-realtime-estimator 07 / D2E Real-Time Estimator & Integration :: 外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合 || External API Per-Turn Credit Estimation, D2E Client & Gateway Integration
 
 无论通过 **D2E（`@microsoft/agents-copilotstudio-client`）** 还是 **DirectLine** 调用托管 Agent，实时响应流均**不返回官方 Credit 扣费值或 Token 用量**；官方文档亦证实 Copilot Studio **Preview** 中的实时额度数字本质上是基于运行时模型、工具与编排信号的近实时估算，权威计费仍异步结算于 Monitor（数小时）与 PPAC（T+1）[11]。不过，**D2E `executeStreaming`** 会实时吐出 `ThinkingTrace`、`ToolCallTrace:Started/Completed`、`HookCallTrace` 与 `message`，足以在外部 BFF/前端复刻 Preview 级实时估算（DirectLine 则会剥离内部思考与工具轨迹，仅适合粗估）。 || Neither **D2E (`@microsoft/agents-copilotstudio-client`)** nor **DirectLine** emits authoritative per-turn credits or token counts in live activity streams. Official documentation confirms that Copilot Studio's own **Preview** credit badge is a near-real-time runtime approximation settled hours later in Monitor and T+1 in PPAC [11]. Because **D2E `executeStreaming`** exposes live `ThinkingTrace`, `ToolCallTrace:Started/Completed`, `HookCallTrace`, and `message` events (whereas DirectLine strips internal traces), external gateways can replicate a Preview-grade estimator:
 
@@ -425,6 +425,8 @@ $$
 \end{aligned}
 $$
 
+### 79 组真实切片误差回测与单轮预估核心代码 || 79-Slice Live Error Backtest & Per-Turn Estimator Reference Code
+
 我们在真实多环境租户的 **79 个完整配对切片（349 通真实会话、7 个可访问环境、零抽样、严格因果无数据泄露）** 上执行了样本外回测验证： || Out-of-sample causal backtesting across **79 complete paired slices (349 real sessions across 7 accessible environments, zero sampling)** yields the following error profile:
 
 | 测试切片子集 || Evaluation Slice Subset | 估算模型 || Estimator Model | 样本数 $n$ || Slices | 加权误差 WAPE || WAPE | 中位误差 MdAPE || MdAPE | 总体偏差 Bias || Bias | $\le 30\%$ 命中 || Within 30% | 相关系数 $r$ || Pearson $r$ |
@@ -436,45 +438,274 @@ $$
 | **全部完整配对切片**（含自主与冷启动）|| **All Complete Slices** (incl. cold-start) | **M3（渠道隔离因果自校准）** || **M3 (Channel-Scoped Shrinkage)** | 79 | **48.8%** | **49.7%** | **-7.7%** | **36.7%** | **0.632** |
 | **全量样本外热启动**（$\ge 1$ 天历史）|| **All Warm Out-of-Sample** (>=1 prior day) | **M3-Warm（因果自校准）** || **M3-Warm (Causal Shrinkage)** | 59 | **39.8%** | **36.1%** | **-9.2%** | **45.8%** | **0.620** |
 
-```typescript
-// D2E executeStreaming 逐轮实时估算核心逻辑（零正文落盘，返回点估计 + 置信区间）
-export function estimateD2ETurnCredits(
-  turnActivities: readonly Record<string, unknown>[],
-  calibratedAlpha = 1.0,
-  isWarm = false
-) {
-  const estTok = (s: string) => {
-    const cjk = (s.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/g) ?? []).length;
-    return cjk / 1.5 + Math.max(0, s.length - cjk) / 4;
-  };
-  let loops = 0, tools = 0, hooksFlows = 0, gen = 0, graph = 0, botMsgs = 0;
-  let inThink = false, hasHarness = false, hasAi = false, tokIn = 0, tokOut = 0;
-  for (const act of turnActivities) {
-    const t = String(act.type ?? ""), n = String(act.name ?? ""), vt = String(act.valueType ?? "");
-    const v = (act.value ?? {}) as Record<string, unknown>;
-    const r = (act.from as Record<string, unknown> | undefined)?.role;
-    if (t === "message" && (r === 1 || r === "1" || r === "user")) { tokIn += estTok(String(act.text ?? "")); inThink = false; }
-    else if (t === "event" && n === "ThinkingTrace") { hasHarness = hasAi = true; if (!inThink) { loops++; inThink = true; } tokOut += estTok(String(v.thinkingText ?? "")); }
-    else if (t === "event" && n === "ToolCallTrace:Started") { hasHarness = hasAi = true; inThink = false; tokOut += estTok(JSON.stringify(v.filledParameters ?? {})); }
-    else if (t === "event" && n === "ToolCallTrace:Completed") { hasHarness = hasAi = true; inThink = false; tools++; tokIn += estTok(JSON.stringify(v.result ?? "")); }
-    else if (t === "event" && n === "HookCallTrace:Completed") { hasHarness = true; hooksFlows++; tokIn += estTok(JSON.stringify(v.output ?? "")); }
-    else if (vt === "DynamicPlanStepTriggered") { hasAi = true; /workflow|flow/i.test(String(v.taskDialogId ?? n)) ? hooksFlows++ : tools++; }
-    else if (vt === "KnowledgeTraceData") { hasAi = true; /tenantgraphgrounding|graphgrounding/i.test(JSON.stringify(v)) ? graph++ : gen++; }
-    else if (t === "message" && (r === 0 || r === "0" || r === "bot" || r === "assistant")) { botMsgs++; inThink = false; tokOut += estTok(String(act.text ?? "")); }
+```javascript
+// 1) 单轮实时 Credit 预估与各要素占比（兼容 D2E /3p entities 与 Dataverse Trace 事件，零正文落盘）
+export function estimateBilingualTokens(text) {
+  if (!text) return 0;
+  const s = String(text);
+  const cjk = (s.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/g) || []).length;
+  return cjk / 1.5 + Math.max(0, s.length - cjk) / 4.0;
+}
+
+export function estimateTurnCredits({
+  userText = "",
+  answerText = "",
+  reasoningText = "",
+  activities = [],
+  isHarness = false,
+  alpha = 1.0,
+  isWarm = false,
+} = {}) {
+  let loops = 0, hooksFlows = 0, genAnswers = 0, graphGroundings = 0;
+  let inThinking = false, sawHarness = Boolean(isHarness), hasAi = false;
+  let tokToolIn = 0, tokToolOut = 0, tokThinkingEvents = 0, anonymousTools = 0;
+  const seenToolIds = new Set();
+
+  for (const act of activities) {
+    if (!act || typeof act !== "object") continue;
+    const type = String(act.type || ""), name = String(act.name || ""), vt = String(act.valueType || "");
+    const val = act.value && typeof act.value === "object" ? act.value : null;
+    const entities = Array.isArray(act.entities) ? act.entities : [];
+
+    // 路径 A：实时 D2E /3p 实体（thought / toolCall）
+    for (const ent of entities) {
+      if (!ent) continue;
+      if (ent.type === "thought" || ent.type === "https://schema.org/thought") {
+        sawHarness = hasAi = true;
+        if (!inThinking) { loops += 1; inThinking = true; }
+      } else if (ent.type === "toolCall" || ent.type === "https://schema.org/toolCall") {
+        sawHarness = hasAi = true; inThinking = false;
+        seenToolIds.add(ent.id ? `id:${ent.id}` : `name:${ent.name || "tool"}`);
+        if (ent.filledParameters || ent.arguments || ent.input) {
+          tokToolIn += estimateBilingualTokens(JSON.stringify(ent.filledParameters || ent.arguments || ent.input));
+        }
+        if (ent.result || ent.output) {
+          tokToolOut += estimateBilingualTokens(JSON.stringify(ent.result || ent.output));
+        }
+      }
+    }
+
+    // 路径 B：Copilot Harness / Standard Harness 事件轨迹
+    if (type === "event" && name === "ThinkingTrace") {
+      sawHarness = hasAi = true;
+      if (!inThinking) { loops += 1; inThinking = true; }
+      if (val && typeof val.thinkingText === "string") tokThinkingEvents += estimateBilingualTokens(val.thinkingText);
+    } else if (type === "event" && name === "ToolCallTrace:Started") {
+      sawHarness = hasAi = true; inThinking = false;
+      if (val?.toolCallId) seenToolIds.add(`id:${val.toolCallId}`);
+      if (val?.filledParameters) tokToolIn += estimateBilingualTokens(JSON.stringify(val.filledParameters));
+    } else if (type === "event" && (name === "ToolCallTrace:Completed" || name === "ToolCallTrace")) {
+      sawHarness = hasAi = true; inThinking = false;
+      if (val?.toolCallId) seenToolIds.add(`id:${val.toolCallId}`);
+      else if (name === "ToolCallTrace:Completed") anonymousTools += 1;
+      if (val?.result !== undefined) tokToolOut += estimateBilingualTokens(JSON.stringify(val.result));
+    } else if (type === "event" && name === "HookCallTrace:Completed") {
+      sawHarness = true; hooksFlows += 1;
+      if (val?.output !== undefined) tokToolOut += estimateBilingualTokens(JSON.stringify(val.output));
+    } else if (vt === "DynamicPlanStepTriggered") {
+      hasAi = true; inThinking = false;
+      /workflow|flow/i.test(String(val?.taskDialogId || name)) ? (hooksFlows += 1) : (anonymousTools += 1);
+    } else if (vt === "KnowledgeTraceData") {
+      hasAi = true; inThinking = false;
+      /tenantgraphgrounding|graphgrounding/i.test(JSON.stringify(val || {})) ? (graphGroundings += 1) : (genAnswers += 1);
+    } else if (type === "message" && act.text) {
+      inThinking = false;
+      if (!sawHarness && !hasAi) genAnswers = Math.max(genAnswers, 1);
+    }
   }
-  const classic = botMsgs > 0 && !hasAi ? botMsgs : 0;
-  const raw = hasHarness
-    ? tools * 5 + hooksFlows * 0.13 + (tokIn * 1.5 + tokOut * 4.5) / 1000 + loops * 3 + 2
-    : Math.max(1, classic + gen * 2 + tools * 5 + graph * 10 + hooksFlows * 0.13);
-  const est = Math.round(raw * calibratedAlpha * 100) / 100;
+
+  const tools = seenToolIds.size + anonymousTools;
+  const tokInNew = estimateBilingualTokens(userText) + tokToolOut;
+  const tokThinking = reasoningText ? estimateBilingualTokens(reasoningText) : tokThinkingEvents;
+  const tokOut = tokThinking + tokToolIn + estimateBilingualTokens(answerText);
+  const useM2 = sawHarness || loops > 0 || tokThinking > 0;
+
+  let rawCredits = 0;
+  let items = [];
+  if (useM2) {
+    items = [
+      { id: "tools",  label: "Tools (5 Cr)",         credits: tools * 5.0 },
+      { id: "loops",  label: "Loops (3 Cr)",         credits: loops * 3.0 },
+      { id: "base",   label: "Base Turn (2 Cr)",     credits: 2.0 },
+      { id: "tokens", label: "Visible Tokens",       credits: (tokInNew * 1.5 + tokOut * 4.5) / 1000.0 },
+      { id: "hooks",  label: "Hooks / Flows (0.13)", credits: hooksFlows * 0.13 },
+    ];
+    rawCredits = items.reduce((sum, x) => sum + x.credits, 0);
+  } else {
+    const classic = answerText && !hasAi && genAnswers === 0 ? 1 : 0;
+    items = [
+      { id: "graph",   label: "Graph Grounding (10)", credits: graphGroundings * 10.0 },
+      { id: "tools",   label: "Actions (5 Cr)",       credits: tools * 5.0 },
+      { id: "gen",     label: "Generative (2 Cr)",    credits: genAnswers * 2.0 },
+      { id: "classic", label: "Classic (1 Cr)",       credits: classic * 1.0 },
+      { id: "flows",   label: "Agent Flows (0.13)",   credits: hooksFlows * 0.13 },
+    ];
+    rawCredits = Math.max(1.0, items.reduce((sum, x) => sum + x.credits, 0));
+  }
+
+  const scale = Number.isFinite(alpha) && alpha > 0 ? alpha : 1.0;
+  const estimatedCredits = Math.round(rawCredits * scale * 100) / 100;
   const band = isWarm ? 0.35 : 0.5;
-  return { est, rangeLow: +(est * (1 - band)).toFixed(2), rangeHigh: +(est * (1 + band)).toFixed(2), loops, tools };
+  const components = items.map((x) => ({
+    ...x,
+    credits: Math.round(x.credits * scale * 1000) / 1000,
+    sharePct: Math.round((x.credits / (rawCredits || 1)) * 1000) / 10,
+  }));
+
+  return {
+    mode: useM2 ? "M2-Harness" : "M1-Standard",
+    rawCredits: Math.round(rawCredits * 100) / 100,
+    estimatedCredits,
+    rangeLow: Math.max(0.1, Math.round(estimatedCredits * (1 - band) * 100) / 100),
+    rangeHigh: Math.round(estimatedCredits * (1 + band) * 100) / 100,
+    loops,
+    tools,
+    hooksFlows,
+    visibleTokens: Math.round(tokInNew + tokOut),
+    components,
+  };
 }
 ```
 
-> **工程呈现边界**：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 **35%–40%**。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 **点估计 + 区间（热启动 `±35%` / 冷启动 `±50%`）** 并提示“次日以 PPAC 实账为准”；若需 0% Token 误差，则须将 Agent 模型切换至 **BYOM（Azure AI Foundry）+ Azure APIM AI Gateway**。 || **Operational Boundary**: Because hosted transcripts omit system-prompt size, prompt-cache hit ratios, and hidden sub-flows, warm out-of-sample WAPE converges around **35%–40%**. External UIs should display **point estimate + confidence band (`±35%` warm / `±50%` cold)** labeled as near-real-time approximations reconciled T+1 via PPAC; workloads requiring 0% token error must route through **BYOM (Azure AI Foundry) + Azure APIM AI Gateway**.
+### D2E 后台统一调用接口与 Credit 预估整合方式 || Unified Backend D2E Client & Credit Estimator Integration Patterns
 
-## #reconciliation-math 07 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
+在生产系统中，直接由浏览器持 Entra 令牌访问 Power Platform D2E 接口只适合内部调试页；面向多前端与第三方业务系统时，建议把所有上游 D2E 请求统一收口到 **BFF / Router 网关的 `D2EClient`**，并在网关消费原始 SSE 帧的环节完成单轮 Credit 预估与脱敏输出。 || Direct browser-to-D2E calls are suited to internal diagnostics; for production multi-client workloads, consolidate upstream D2E traffic behind a single **BFF / Router `D2EClient`** so the gateway computes per-turn credit estimates before sanitizing raw trace payloads.
+
+```javascript
+// 2) 后台统一 D2E 上游客户端（建会话 + 发轮次 + 统一 SSE 逐帧消费）
+export class D2EClient {
+  constructor({ environmentHost, schemaName, apiVersion = "1", runtimePath = "agenticruntime/3p/dataverse-backed", getToken }) {
+    this.environmentHost = environmentHost; // 例：https://<env-prefix>.<env-suffix>.environment.api.powerplatform.com
+    this.schemaName = schemaName;           // Copilot Studio Agent Schema Name
+    this.apiVersion = apiVersion;           // New Copilot /3p 使用 "1"，Classic 使用 "2022-03-01-preview"
+    this.runtimePath = runtimePath;
+    this.getToken = getToken;               // 获取 https://api.powerplatform.com/.default 委托或应用令牌
+  }
+
+  conversationsUrl(conversationId) {
+    const base = `${this.environmentHost}/copilotstudio/${this.runtimePath}/authenticated/bots/${encodeURIComponent(this.schemaName)}/conversations`;
+    const path = conversationId ? `${base}/${encodeURIComponent(conversationId)}` : base;
+    return `${path}?api-version=${encodeURIComponent(this.apiVersion)}`;
+  }
+
+  async postSse(url, body, signal) {
+    const token = await this.getToken();
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok || !res.body) throw new Error(`D2E HTTP ${res.status}`);
+    return res;
+  }
+
+  async createConversation(signal) {
+    const res = await this.postSse(this.conversationsUrl(), { emitStartConversationEvent: true }, signal);
+    let conversationId = res.headers.get("x-ms-conversationid");
+    await this.consumeActivities(res, (act) => { conversationId ||= act?.conversation?.id; });
+    if (!conversationId) throw new Error("UPSTREAM_CONVERSATION_ID_MISSING");
+    return conversationId;
+  }
+
+  async openTurn({ upstreamConversationId, text, signal }) {
+    return this.postSse(
+      this.conversationsUrl(upstreamConversationId),
+      { activity: { type: "message", text, conversation: { id: upstreamConversationId } } },
+      signal
+    );
+  }
+
+  async consumeActivities(res, onActivity) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let sep;
+      while ((sep = buffer.indexOf("\n\n")) !== -1) {
+        const block = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        const dataLines = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim());
+        const payload = dataLines.join("\n");
+        if (!payload || payload === "[DONE]") continue;
+        try {
+          const act = JSON.parse(payload);
+          if (act && typeof act === "object" && (await onActivity(act)) === false) return;
+        } catch { /* 忽略非 JSON 心跳帧 */ }
+      }
+    }
+  }
+}
+```
+
+#### 三种整合架构对比与推荐落地点 || Comparing Three Integration Topologies & Recommended Placement
+
+| 整合模式 || Integration Mode | 调用链路 || Request Path | 预估执行位置 || Estimator Location | 安全与信号完整度 || Security & Signal Fidelity | 适用场景 || Best Fit |
+| --- | --- | --- | --- | --- |
+| **模式 ①：后台统一 `/v1` 归约网关（推荐）** || **Pattern 1: Unified `/v1` Reduced Gateway (Recommended)** | 业务前端 $\rightarrow$ `POST /v1/conversations/:id/turns` $\rightarrow$ `D2EClient` $\rightarrow$ D2E || Client -> `/v1/.../turns` -> `D2EClient` -> D2E | **网关 `D2ETurnReducer` 内部**，趁原始帧未脱敏前完成估算，仅在 `final` 事件下发数值与占比 || **Inside `D2ETurnReducer`** before sanitizing traces; emits numeric summary + component shares in `final` | **最优**：不向客户端暴露原始思维链与工具入参，同时保留 100% Token/工具观测精度，并可同步写方案 A 映射表 || **Optimal**: hides raw thoughts/tool args from clients, keeps 100% signal accuracy, and feeds Scheme A staging | 企业生产 Web/App、多租户或第三方集成 || Production enterprise apps & third-party callers |
+| **模式 ②：管理员透传验证网关** || **Pattern 2: Admin Passthrough Gateway** | 验证页 $\rightarrow$ `POST /admin/api/verification/conversations/:id` $\rightarrow$ `D2EClient` $\rightarrow$ D2E || Verification UI -> `/admin/api/verification` -> `D2EClient` -> D2E | 网关仅改写不透明 `conversationId` 并透传原始帧，前端渲染时计算并弹出 LaTeX 占比详情 || Gateway rewrites opaque `conversationId` and forwards raw frames; UI computes and renders KaTeX breakdown | 需管理员鉴权，原始 `thought`/`toolCall` 帧完整可见 || Admin-gated; full raw `thought`/`toolCall` visibility | 协议回归测试、Router 与直连页逐帧 Diff || Protocol regression & direct-vs-router diffing |
+| **模式 ③：浏览器直连 D2E** || **Pattern 3: Browser Direct-to-Engine** | 浏览器 MSAL $\rightarrow$ Power Platform D2E API || Browser MSAL -> Power Platform D2E API | 纯前端在消费 SSE 活动后直接调用 `estimateTurnCredits()`，点击 `Est.` 弹出公式与占比浮窗 || Client-side on SSE completion; clicking `Est.` opens KaTeX breakdown popover | 无需部署后端，但要求终端用户具备 Entra 登录与环境访问权限，无法直接代写方案 A 表 || Zero backend footprint, but requires interactive Entra login and cannot run server-side Scheme A writes | 内部快速原型、单 Agent 压测与实时调优 || Internal prototypes, benchmarking & tuning |
+
+```javascript
+// 3) 推荐整合方式：在统一网关 `/v1/conversations/:id/turns` 归约层内集成 Credit 预估与方案 A 落库
+app.post("/v1/conversations/:id/turns", authenticateCaller, async (req, res) => {
+  const { text, clientTurnId } = req.body;
+  const lease = await conversationStore.beginTurn(req.params.id, req.caller.subject, clientTurnId);
+  const upstreamRes = await d2eClient.openTurn({
+    upstreamConversationId: lease.conversation.upstreamConversationId,
+    text,
+  });
+
+  const turnActivities = [];
+  const reducer = new D2ETurnReducer(clientTurnId);
+  const writer = new SseWriter(res);
+  writer.open(req.correlationId);
+
+  await d2eClient.consumeActivities(upstreamRes, (activity) => {
+    // 1. 在脱敏丢弃之前，网关内存中保留本轮原始活动供估算使用（不落盘原文）
+    turnActivities.push(activity);
+
+    for (const evt of reducer.reduce(activity)) {
+      if (evt.type === "final") {
+        // 2. 轮次结束时调用共享 estimateTurnCredits，仅下发脱敏后的数值汇总与要素占比
+        const creditEstimate = estimateTurnCredits({
+          userText: text,
+          answerText: evt.text,
+          activities: turnActivities,
+          isHarness: true,
+          alpha: calibrationCache.getAlpha(lease.conversation.agentId, "full-trace"),
+          isWarm: calibrationCache.isWarm(lease.conversation.agentId, "full-trace"),
+        });
+        writer.write({ ...evt, creditEstimate });
+        metrics.recordTurnCreditEstimate(lease.conversation.agentId, creditEstimate);
+
+        // 3. 异步幂等写入方案 A 映射表（0 额外 Credit），供次日 PPAC T+1 权威平账
+        void upsertExternalSessionMap({
+          conversationId: lease.conversation.upstreamConversationId,
+          callerUserId: req.caller.userId,
+          costCenter: req.caller.costCenter,
+          estimatedCreditsDelta: creditEstimate.estimatedCredits,
+        });
+      } else {
+        writer.write(evt); // stage / answer 均已剥离敏感思维链与工具原始参数
+      }
+    }
+    return !reducer.concluded;
+  });
+  writer.close();
+});
+```
+
+> **工程呈现边界**：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 **35%–40%**。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 **点估计 + 区间（热启动 `±35%` / 冷启动 `±50%`）** 并提示“次日以 PPAC 实账为准”（前端可点击 `Est. ~X.X Cr` 弹出 KaTeX 公式与各要素占比浮窗，便于研发与业务团队核查工具调用与推理轮次对额度的影响）；若需 0% Token 误差，则须将 Agent 模型切换至 **BYOM（Azure AI Foundry）+ Azure APIM AI Gateway**。 || **Operational Boundary**: Because hosted transcripts omit system-prompt size, prompt-cache hit ratios, and hidden sub-flows, warm out-of-sample WAPE converges around **35%–40%**. External UIs should display **point estimate + confidence band (`±35%` warm / `±50%` cold)** labeled as near-real-time approximations reconciled T+1 via PPAC (clicking `Est. ~X.X Cr` can open a KaTeX + Markdown breakdown popover showing component shares); workloads requiring 0% token error must route through **BYOM (Azure AI Foundry) + Azure APIM AI Gateway**.
+
+## #reconciliation-math 08 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
 
 在财务分账场景中，最致命的错误是用全局系数 `全租户官方总额 / 全租户微观总额` 直接放大个人消耗（在本租户实测中会触发 38.35× 失真，把无关环境的 Flow 账单全摊给少数交互员工）。本系统在核心引擎中强制按 `(Environment, Agent, Date)` 最小原子切片执行对账： || The single most dangerous FinOps bug is scaling users by a tenant-wide ratio (`Total Official / Total Micro`), which in our live tenant inflated individual users by 38.35x with unrelated Flow bills. Our reconciler enforces strict per-`(Environment, Agent, Date)` slice accounting:
 
@@ -498,7 +729,7 @@ $$
 
 此外，分账策略表 `cc_chargebackpolicy` 支持按生效日期区间动态解析三级优先级：**① `AgentSpecific`（含权重之和强校验为 `1.0 ± 0.0001` 的 `FixedRatioSplit` 跨部门固定拆账）➔ ② `EnvironmentDefault` ➔ ③ `TenantGlobal`**，最终导出包含 16 个标准财务字段的月度结算 CSV。 || Chargeback policies in `cc_chargebackpolicy` resolve across three effective-dated priority tiers—**1. `AgentSpecific` (including `FixedRatioSplit` validated to sum to `1.0 ± 0.0001`), 2. `EnvironmentDefault`, and 3. `TenantGlobal`**—exporting a reconciled 16-column monthly settlement CSV.
 
-## #dataverse-schema 08 / Dataverse 7-Table Schema & ER Model :: 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型 || Seven-Table Dataverse Schema & ER Model for Credit Persistence & Scheme A Staging
+## #dataverse-schema 09 / Dataverse 7-Table Schema & ER Model :: 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型 || Seven-Table Dataverse Schema & ER Model for Credit Persistence & Scheme A Staging
 
 为将上游 T+1 官方账单、子环境转录摘要、组织维度、分账策略与方案 A 外部网关会话映射统一持久化在 Target Env Dataverse 中，采用单一 Power Platform Solution（`CopilotCreditAnalysisDashboard`，专属 Publisher 前缀 `cc_`，选项集前缀 `86420`）集中托管以下 **7 张核心表、7 个业务自然键（Alternate Key）与 9 条 1:N 关系**。全部额度字段统一使用 `Decimal(18,4)` 定点数精度，且中心库默认零对话正文存储 [4][5]。 || To persist T+1 official ledgers, child transcript summaries, user/org mappings, chargeback policies, and Scheme A external gateway mappings inside Target Env Dataverse, consolidate all **7 tables, 7 Alternate Keys, and 9 one-to-many relationships** under a single Power Platform Solution (`CopilotCreditAnalysisDashboard`, publisher prefix `cc_`, option prefix `86420`). Every credit column uses fixed-point `Decimal(18,4)` precision, and the central hub stores zero raw chat text [4][5].
 
@@ -566,7 +797,7 @@ $$
 | `cc_externalsessionmap` · `cc_external_user_id` / `cc_display_name` / `cc_dept_level1` / `cc_dept_level2` / `cc_cost_center_code` | `String(100/128/128/128/64)` | L2 可选，余 4 项必填 || 4 Req / 1 Opt | 外部调用者唯一键（`EXT_*`）、姓名、一/二级部门与分账成本中心 || External caller ID (`EXT_*`), display name, org hierarchy & cost center |
 | `cc_externalsessionmap` · `cc_attribution_status` / `cc_mapped_at_utc` | `Choice` (`864200110–12`) / `DateTime` | 必填 · 状态/水位索引 || Required · Index | 匹配状态（`PendingSync` / `Matched` / `Unmatched`）与网关登记 UTC 时间 || Match status (`PendingSync` / `Matched` / `Unmatched`) & gateway UTC timestamp |
 
-## #cmr-implementation 09 / Official Copilot Managed Runtime Delivery :: 官方 Copilot Managed Runtime 工程落地与发布实践 || Official Copilot Managed Runtime Delivery & Release Practice
+## #cmr-implementation 10 / Official Copilot Managed Runtime Delivery :: 官方 Copilot Managed Runtime 工程落地与发布实践 || Official Copilot Managed Runtime Delivery & Release Practice
 
 在 Target Env 宿主层，项目严格执行**底座供给与前端发布双轨解耦**，全部资产遵循官方 **Copilot Managed Runtime（CMR）** 规范，严禁退回传统 Dataverse HTML WebResource 或 Power Apps Code Apps [5][6]： || At the Target Env hosting layer, schema provisioning and routine app deployment stay strictly decoupled under the official **Copilot Managed Runtime (CMR)** architecture—avoiding legacy Dataverse HTML WebResources and Power Apps Code Apps [5][6]:
 
@@ -577,7 +808,7 @@ $$
 | **防静默截断与真实 RBAC** || **Pagination & Live RBAC** | 所有 6 张表查询携带精准 `$select`、`$top=500` 及 500 页超限显式报错；托管态实时联查 `systemusers` + `systemuserroles_association` 判定 `CC - FinOps Admin` / `System Administrator` vs `CC - Department Viewer` | 杜绝分页静默截断导致账单偏少；角色查询异常时 fail-closed 降级为只读部门视图，阻止普通查看者读取原始对话上下文 |
 | **可靠发布流水线** || **Reliable CMR Release Flow** | 日常发版执行单测与构建 ➔ 推送干净单父线性提交（规避平台托管 Git 对多父无关历史合并触发 `RepositorySize` Hook 超时）➔ `ms app deploy --commit <sha>` ➔ 线上只读冒烟探活 [6] | Live URL 永久固定，构建失败不影响现网版本；企业团队演进至生产级 CI/CD 时可切换 GitHub Enterprise Cloud 或启用外部产物部署配合 GitHub Actions [6][8] |
 
-## #audit-pitfalls 10 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
+## #audit-pitfalls 11 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
 
 以下 6 类问题是我们在真实多环境数据核对中逐一定位并已通过自动化单测锁定的典型缺陷，可供企业自建 Copilot FinOps 平台时直接对照规避： || The six defects below were identified during live multi-environment telemetry reconciliation and locked behind automated regression tests so enterprise FinOps teams can avoid them upfront:
 

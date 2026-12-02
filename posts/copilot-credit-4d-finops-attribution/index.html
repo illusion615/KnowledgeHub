@@ -246,6 +246,7 @@
             <a href="#dim-agent" data-zh="维度 ② By Agent &amp; Resource" data-en="Dimension 2">维度 ② By Agent &amp; Resource</a>
             <a href="#dim-conversation" data-zh="维度 ③ By Conversation" data-en="Dimension 3">维度 ③ By Conversation</a>
             <a href="#dim-user" data-zh="维度 ④ By User &amp; Cost Center" data-en="Dimension 4">维度 ④ By User &amp; Cost Center</a>
+            <a href="#d2e-realtime-estimator" data-zh="外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合" data-en="External API Per-Turn Credit Estimation, D2E Client &amp; Gateway Integration">外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合</a>
             <a href="#reconciliation-math" data-zh="双轨切片对账与定点数强平账算法" data-en="Per-Slice Dual-Track Reconciliation &amp; Largest Remainder Math">双轨切片对账与定点数强平账算法</a>
             <a href="#dataverse-schema" data-zh="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型" data-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging">持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型</a>
             <a href="#cmr-implementation" data-zh="官方 Copilot Managed Runtime 工程落地与发布实践" data-en="Official Copilot Managed Runtime Delivery &amp; Release Practice">官方 Copilot Managed Runtime 工程落地与发布实践</a>
@@ -890,15 +891,16 @@ Content-Type: application/json
             <strong data-zh="关键洞察" data-en="Key Insight">关键洞察</strong>
             <span data-zh="&lt;strong&gt;正交分账原则（Initiator ≠ Resource Owner）&lt;/strong&gt;：在 7 表模型中，&lt;code&gt;cc_conversationcostfact.cc_user_org_id&lt;/code&gt; 应纯粹承载&lt;strong&gt;互动发起者（Initiator）&lt;/strong&gt;，而 &lt;code&gt;cc_agentcatalog.cc_owner_cost_center&lt;/code&gt; 承载&lt;strong&gt;资源归属部门 / 负责人（Resource Owner）&lt;/strong&gt;，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。" data-en="&lt;strong&gt;Orthogonal Attribution Principle (Initiator != Resource Owner)&lt;/strong&gt;: Keep &lt;code&gt;cc_conversationcostfact.cc_user_org_id&lt;/code&gt; strictly for the &lt;strong&gt;Interaction Initiator&lt;/strong&gt;, while &lt;code&gt;cc_agentcatalog.cc_owner_cost_center&lt;/code&gt; governs &lt;strong&gt;Resource Ownership&lt;/strong&gt; for non-human Autonomous runs, scheduled Flows, and AI Tools. Storing both orthogonally supports both consumer-level chargeback and asset-owner governance without conflating the two."><strong>正交分账原则（Initiator ≠ Resource Owner）</strong>：在 7 表模型中，<code>cc_conversationcostfact.cc_user_org_id</code> 应纯粹承载<strong>互动发起者（Initiator）</strong>，而 <code>cc_agentcatalog.cc_owner_cost_center</code> 承载<strong>资源归属部门 / 负责人（Resource Owner）</strong>，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。</span>
           </div>
+        </section>
 
-          <div class="subsection-accordion" data-present-step data-present-surface="unframed" data-step-title="维度 ④ By User &amp; Cost Center：身份归桶、Graph 补齐与真实 RBAC：展开详解" data-step-title-en="Dimension 4: By User &amp; Cost Center — Identity Buckets, Graph &amp; Live RBAC: Deep Dive" data-present-title-zh="维度 ④ By User &amp; Cost Center：身份归桶、Graph 补齐与真实 RBAC：展开详解" data-present-title-en="Dimension 4: By User &amp; Cost Center — Identity Buckets, Graph &amp; Live RBAC: Deep Dive" data-step-label="06 / Dimension 4: By User &amp; Cost Center" data-step-label-en="06 / Dimension 4: By User &amp; Cost Center" data-present-i18n-invariant="label">
-            <article class="subsection-item is-open" data-accordion>
-              <button class="subsection-toggle" type="button" aria-expanded="true">
-                <span data-zh="外部接口单轮实时 Credit 估算与实测误差回测（仿 Preview 实时提示）" data-en="Per-Turn Real-Time Credit Estimation &amp;amp; Live Error Backtest (Preview-Style Indicator)">外部接口单轮实时 Credit 估算与实测误差回测（仿 Preview 实时提示）</span>
-              </button>
-              <div class="subsection-content">
-                <p data-zh="无论通过 &lt;strong&gt;D2E（&lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt;）&lt;/strong&gt; 还是 &lt;strong&gt;DirectLine&lt;/strong&gt; 调用托管 Agent，实时响应流均&lt;strong&gt;不返回官方 Credit 扣费值或 Token 用量&lt;/strong&gt;；官方文档亦证实 Copilot Studio &lt;strong&gt;Preview&lt;/strong&gt; 中的实时额度数字本质上是基于运行时模型、工具与编排信号的近实时估算，权威计费仍异步结算于 Monitor（数小时）与 PPAC（T+1）[11]。不过，&lt;strong&gt;D2E &lt;code&gt;executeStreaming&lt;/code&gt;&lt;/strong&gt; 会实时吐出 &lt;code&gt;ThinkingTrace&lt;/code&gt;、&lt;code&gt;ToolCallTrace:Started/Completed&lt;/code&gt;、&lt;code&gt;HookCallTrace&lt;/code&gt; 与 &lt;code&gt;message&lt;/code&gt;，足以在外部 BFF/前端复刻 Preview 级实时估算（DirectLine 则会剥离内部思考与工具轨迹，仅适合粗估）。" data-en="Neither &lt;strong&gt;D2E (&lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt;)&lt;/strong&gt; nor &lt;strong&gt;DirectLine&lt;/strong&gt; emits authoritative per-turn credits or token counts in live activity streams. Official documentation confirms that Copilot Studio's own &lt;strong&gt;Preview&lt;/strong&gt; credit badge is a near-real-time runtime approximation settled hours later in Monitor and T+1 in PPAC [11]. Because &lt;strong&gt;D2E &lt;code&gt;executeStreaming&lt;/code&gt;&lt;/strong&gt; exposes live &lt;code&gt;ThinkingTrace&lt;/code&gt;, &lt;code&gt;ToolCallTrace:Started/Completed&lt;/code&gt;, &lt;code&gt;HookCallTrace&lt;/code&gt;, and &lt;code&gt;message&lt;/code&gt; events (whereas DirectLine strips internal traces), external gateways can replicate a Preview-grade estimator:">无论通过 <strong>D2E（<code>@microsoft/agents-copilotstudio-client</code>）</strong> 还是 <strong>DirectLine</strong> 调用托管 Agent，实时响应流均<strong>不返回官方 Credit 扣费值或 Token 用量</strong>；官方文档亦证实 Copilot Studio <strong>Preview</strong> 中的实时额度数字本质上是基于运行时模型、工具与编排信号的近实时估算，权威计费仍异步结算于 Monitor（数小时）与 PPAC（T+1）[11]。不过，<strong>D2E <code>executeStreaming</code></strong> 会实时吐出 <code>ThinkingTrace</code>、<code>ToolCallTrace:Started/Completed</code>、<code>HookCallTrace</code> 与 <code>message</code>，足以在外部 BFF/前端复刻 Preview 级实时估算（DirectLine 则会剥离内部思考与工具轨迹，仅适合粗估）。</p>
-<ul>
+        <section id="d2e-realtime-estimator" class="section" data-reveal data-present-title-zh="外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合" data-present-title-en="External API Per-Turn Credit Estimation, D2E Client &amp; Gateway Integration">
+          <div class="section-head">
+            <p class="section-kicker">07 / D2E Real-Time Estimator &amp; Integration</p>
+            <h2 data-zh="7. 外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合" data-en="7. External API Per-Turn Credit Estimation, D2E Client &amp; Gateway Integration">7. 外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合</h2>
+            <p data-zh="无论通过 &lt;strong&gt;D2E（&lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt;）&lt;/strong&gt; 还是 &lt;strong&gt;DirectLine&lt;/strong&gt; 调用托管 Agent，实时响应流均&lt;strong&gt;不返回官方 Credit 扣费值或 Token 用量&lt;/strong&gt;；官方文档亦证实 Copilot Studio &lt;strong&gt;Preview&lt;/strong&gt; 中的实时额度数字本质上是基于运行时模型、工具与编排信号的近实时估算，权威计费仍异步结算于 Monitor（数小时）与 PPAC（T+1）[11]。不过，&lt;strong&gt;D2E &lt;code&gt;executeStreaming&lt;/code&gt;&lt;/strong&gt; 会实时吐出 &lt;code&gt;ThinkingTrace&lt;/code&gt;、&lt;code&gt;ToolCallTrace:Started/Completed&lt;/code&gt;、&lt;code&gt;HookCallTrace&lt;/code&gt; 与 &lt;code&gt;message&lt;/code&gt;，足以在外部 BFF/前端复刻 Preview 级实时估算（DirectLine 则会剥离内部思考与工具轨迹，仅适合粗估）。" data-en="Neither &lt;strong&gt;D2E (&lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt;)&lt;/strong&gt; nor &lt;strong&gt;DirectLine&lt;/strong&gt; emits authoritative per-turn credits or token counts in live activity streams. Official documentation confirms that Copilot Studio's own &lt;strong&gt;Preview&lt;/strong&gt; credit badge is a near-real-time runtime approximation settled hours later in Monitor and T+1 in PPAC [11]. Because &lt;strong&gt;D2E &lt;code&gt;executeStreaming&lt;/code&gt;&lt;/strong&gt; exposes live &lt;code&gt;ThinkingTrace&lt;/code&gt;, &lt;code&gt;ToolCallTrace:Started/Completed&lt;/code&gt;, &lt;code&gt;HookCallTrace&lt;/code&gt;, and &lt;code&gt;message&lt;/code&gt; events (whereas DirectLine strips internal traces), external gateways can replicate a Preview-grade estimator:">无论通过 <strong>D2E（<code>@microsoft/agents-copilotstudio-client</code>）</strong> 还是 <strong>DirectLine</strong> 调用托管 Agent，实时响应流均<strong>不返回官方 Credit 扣费值或 Token 用量</strong>；官方文档亦证实 Copilot Studio <strong>Preview</strong> 中的实时额度数字本质上是基于运行时模型、工具与编排信号的近实时估算，权威计费仍异步结算于 Monitor（数小时）与 PPAC（T+1）[11]。不过，<strong>D2E <code>executeStreaming</code></strong> 会实时吐出 <code>ThinkingTrace</code>、<code>ToolCallTrace:Started/Completed</code>、<code>HookCallTrace</code> 与 <code>message</code>，足以在外部 BFF/前端复刻 Preview 级实时估算（DirectLine 则会剥离内部思考与工具轨迹，仅适合粗估）。</p>
+          </div>
+
+          <ul>
 <li data-zh="&lt;strong&gt;统一运行时估算模型 M2（零正文落盘）&lt;/strong&gt;：对 Copilot Harness / 推理型 Agent，按双语字符代理估算可见 Token（中文 &lt;code&gt;chars / 1.5&lt;/code&gt;，拉丁字符 &lt;code&gt;chars / 4.0&lt;/code&gt;），并组合工具动作、输入/输出 Token 负载与多轮思考循环基座；Standard Harness 无轨迹时回退官方 &lt;code&gt;5:2:1&lt;/code&gt; 计次模型 M1。" data-en="&lt;strong&gt;Unified Runtime Estimator M2 (zero raw-text storage)&lt;/strong&gt;: For Copilot Harness / reasoning agents, approximate bilingual tokens (&lt;code&gt;CJK / 1.5&lt;/code&gt;, &lt;code&gt;ASCII / 4.0&lt;/code&gt;) and combine tool actions, input/output token load, and reasoning-loop context overhead; Standard Harness falls back to rate-card M1."><strong>统一运行时估算模型 M2（零正文落盘）</strong>：对 Copilot Harness / 推理型 Agent，按双语字符代理估算可见 Token（中文 <code>chars / 1.5</code>，拉丁字符 <code>chars / 4.0</code>），并组合工具动作、输入/输出 Token 负载与多轮思考循环基座；Standard Harness 无轨迹时回退官方 <code>5:2:1</code> 计次模型 M1。</li>
 <li data-zh="&lt;strong&gt;渠道隔离的因果收缩自校准 M3&lt;/strong&gt;：按 &lt;strong&gt;&lt;code&gt;(AgentId, ChannelVisibility)&lt;/code&gt;&lt;/strong&gt; 严格区分全轨迹渠道（D2E / Preview / M365）与剥离轨迹渠道（DirectLine），仅用当日之前的历史实账计算收缩系数，严禁把 DirectLine 偏高系数混入全轨迹渠道。" data-en="&lt;strong&gt;Channel-Scoped Causal Shrinkage M3&lt;/strong&gt;: Strictly separate full-trace channels (D2E / Preview / M365) from trace-stripped DirectLine, computing the shrinkage multiplier solely from prior-day official ledgers within matching &lt;code&gt;(AgentId, ChannelVisibility)&lt;/code&gt;."><strong>渠道隔离的因果收缩自校准 M3</strong>：按 <strong><code>(AgentId, ChannelVisibility)</code></strong> 严格区分全轨迹渠道（D2E / Preview / M365）与剥离轨迹渠道（DirectLine），仅用当日之前的历史实账计算收缩系数，严禁把 DirectLine 偏高系数混入全轨迹渠道。</li>
 </ul>
@@ -913,7 +915,14 @@ Content-Type: application/json
 \tilde{\alpha}_{a,v}(t) &amp;= \operatorname{clip}\!\left(\frac{\sum_{\tau &lt; t} C_{\text{official}}(a,v,\tau) + 60}{\sum_{\tau &lt; t} \hat{C}_{\text{M2}}(a,v,\tau) + 60},\; 0.35,\; 8.0\right) \\
 \hat{C}_{\text{M3}}(t) &amp;= \hat{C}_{\text{M2}}(t)\cdot \tilde{\alpha}_{a,v}(t)
 \end{aligned}</div>
-<p data-zh="我们在真实多环境租户的 &lt;strong&gt;79 个完整配对切片（349 通真实会话、7 个可访问环境、零抽样、严格因果无数据泄露）&lt;/strong&gt; 上执行了样本外回测验证：" data-en="Out-of-sample causal backtesting across &lt;strong&gt;79 complete paired slices (349 real sessions across 7 accessible environments, zero sampling)&lt;/strong&gt; yields the following error profile:">我们在真实多环境租户的 <strong>79 个完整配对切片（349 通真实会话、7 个可访问环境、零抽样、严格因果无数据泄露）</strong> 上执行了样本外回测验证：</p>
+
+          <div class="subsection-accordion" data-present-step data-present-surface="unframed" data-step-title="外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合：展开详解" data-step-title-en="External API Per-Turn Credit Estimation, D2E Client &amp; Gateway Integration: Deep Dive" data-present-title-zh="外部接口单轮实时 Credit 估算、D2E 调用接口与网关整合：展开详解" data-present-title-en="External API Per-Turn Credit Estimation, D2E Client &amp; Gateway Integration: Deep Dive" data-step-label="07 / D2E Real-Time Estimator &amp; Integration" data-step-label-en="07 / D2E Real-Time Estimator &amp; Integration" data-present-i18n-invariant="label">
+            <article class="subsection-item is-open" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="true">
+                <span data-zh="79 组真实切片误差回测与单轮预估核心代码" data-en="79-Slice Live Error Backtest &amp;amp; Per-Turn Estimator Reference Code">79 组真实切片误差回测与单轮预估核心代码</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="我们在真实多环境租户的 &lt;strong&gt;79 个完整配对切片（349 通真实会话、7 个可访问环境、零抽样、严格因果无数据泄露）&lt;/strong&gt; 上执行了样本外回测验证：" data-en="Out-of-sample causal backtesting across &lt;strong&gt;79 complete paired slices (349 real sessions across 7 accessible environments, zero sampling)&lt;/strong&gt; yields the following error profile:">我们在真实多环境租户的 <strong>79 个完整配对切片（349 通真实会话、7 个可访问环境、零抽样、严格因果无数据泄露）</strong> 上执行了样本外回测验证：</p>
 <div class="compare-table-wrap"><table class="simple-table compare-table">
 <thead>
 <tr>
@@ -990,41 +999,301 @@ Content-Type: application/json
 </tr>
 </tbody>
 </table></div>
-<div class="code-block"><pre><code class="language-typescript">// D2E executeStreaming 逐轮实时估算核心逻辑（零正文落盘，返回点估计 + 置信区间）
-export function estimateD2ETurnCredits(
-  turnActivities: readonly Record&lt;string, unknown&gt;[],
-  calibratedAlpha = 1.0,
-  isWarm = false
-) {
-  const estTok = (s: string) =&gt; {
-    const cjk = (s.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/g) ?? []).length;
-    return cjk / 1.5 + Math.max(0, s.length - cjk) / 4;
-  };
-  let loops = 0, tools = 0, hooksFlows = 0, gen = 0, graph = 0, botMsgs = 0;
-  let inThink = false, hasHarness = false, hasAi = false, tokIn = 0, tokOut = 0;
-  for (const act of turnActivities) {
-    const t = String(act.type ?? &quot;&quot;), n = String(act.name ?? &quot;&quot;), vt = String(act.valueType ?? &quot;&quot;);
-    const v = (act.value ?? {}) as Record&lt;string, unknown&gt;;
-    const r = (act.from as Record&lt;string, unknown&gt; | undefined)?.role;
-    if (t === &quot;message&quot; &amp;&amp; (r === 1 || r === &quot;1&quot; || r === &quot;user&quot;)) { tokIn += estTok(String(act.text ?? &quot;&quot;)); inThink = false; }
-    else if (t === &quot;event&quot; &amp;&amp; n === &quot;ThinkingTrace&quot;) { hasHarness = hasAi = true; if (!inThink) { loops++; inThink = true; } tokOut += estTok(String(v.thinkingText ?? &quot;&quot;)); }
-    else if (t === &quot;event&quot; &amp;&amp; n === &quot;ToolCallTrace:Started&quot;) { hasHarness = hasAi = true; inThink = false; tokOut += estTok(JSON.stringify(v.filledParameters ?? {})); }
-    else if (t === &quot;event&quot; &amp;&amp; n === &quot;ToolCallTrace:Completed&quot;) { hasHarness = hasAi = true; inThink = false; tools++; tokIn += estTok(JSON.stringify(v.result ?? &quot;&quot;)); }
-    else if (t === &quot;event&quot; &amp;&amp; n === &quot;HookCallTrace:Completed&quot;) { hasHarness = true; hooksFlows++; tokIn += estTok(JSON.stringify(v.output ?? &quot;&quot;)); }
-    else if (vt === &quot;DynamicPlanStepTriggered&quot;) { hasAi = true; /workflow|flow/i.test(String(v.taskDialogId ?? n)) ? hooksFlows++ : tools++; }
-    else if (vt === &quot;KnowledgeTraceData&quot;) { hasAi = true; /tenantgraphgrounding|graphgrounding/i.test(JSON.stringify(v)) ? graph++ : gen++; }
-    else if (t === &quot;message&quot; &amp;&amp; (r === 0 || r === &quot;0&quot; || r === &quot;bot&quot; || r === &quot;assistant&quot;)) { botMsgs++; inThink = false; tokOut += estTok(String(act.text ?? &quot;&quot;)); }
+<div class="code-block"><pre><code class="language-javascript">// 1) 单轮实时 Credit 预估与各要素占比（兼容 D2E /3p entities 与 Dataverse Trace 事件，零正文落盘）
+export function estimateBilingualTokens(text) {
+  if (!text) return 0;
+  const s = String(text);
+  const cjk = (s.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/g) || []).length;
+  return cjk / 1.5 + Math.max(0, s.length - cjk) / 4.0;
+}
+
+export function estimateTurnCredits({
+  userText = &quot;&quot;,
+  answerText = &quot;&quot;,
+  reasoningText = &quot;&quot;,
+  activities = [],
+  isHarness = false,
+  alpha = 1.0,
+  isWarm = false,
+} = {}) {
+  let loops = 0, hooksFlows = 0, genAnswers = 0, graphGroundings = 0;
+  let inThinking = false, sawHarness = Boolean(isHarness), hasAi = false;
+  let tokToolIn = 0, tokToolOut = 0, tokThinkingEvents = 0, anonymousTools = 0;
+  const seenToolIds = new Set();
+
+  for (const act of activities) {
+    if (!act || typeof act !== &quot;object&quot;) continue;
+    const type = String(act.type || &quot;&quot;), name = String(act.name || &quot;&quot;), vt = String(act.valueType || &quot;&quot;);
+    const val = act.value &amp;&amp; typeof act.value === &quot;object&quot; ? act.value : null;
+    const entities = Array.isArray(act.entities) ? act.entities : [];
+
+    // 路径 A：实时 D2E /3p 实体（thought / toolCall）
+    for (const ent of entities) {
+      if (!ent) continue;
+      if (ent.type === &quot;thought&quot; || ent.type === &quot;https://schema.org/thought&quot;) {
+        sawHarness = hasAi = true;
+        if (!inThinking) { loops += 1; inThinking = true; }
+      } else if (ent.type === &quot;toolCall&quot; || ent.type === &quot;https://schema.org/toolCall&quot;) {
+        sawHarness = hasAi = true; inThinking = false;
+        seenToolIds.add(ent.id ? `id:${ent.id}` : `name:${ent.name || &quot;tool&quot;}`);
+        if (ent.filledParameters || ent.arguments || ent.input) {
+          tokToolIn += estimateBilingualTokens(JSON.stringify(ent.filledParameters || ent.arguments || ent.input));
+        }
+        if (ent.result || ent.output) {
+          tokToolOut += estimateBilingualTokens(JSON.stringify(ent.result || ent.output));
+        }
+      }
+    }
+
+    // 路径 B：Copilot Harness / Standard Harness 事件轨迹
+    if (type === &quot;event&quot; &amp;&amp; name === &quot;ThinkingTrace&quot;) {
+      sawHarness = hasAi = true;
+      if (!inThinking) { loops += 1; inThinking = true; }
+      if (val &amp;&amp; typeof val.thinkingText === &quot;string&quot;) tokThinkingEvents += estimateBilingualTokens(val.thinkingText);
+    } else if (type === &quot;event&quot; &amp;&amp; name === &quot;ToolCallTrace:Started&quot;) {
+      sawHarness = hasAi = true; inThinking = false;
+      if (val?.toolCallId) seenToolIds.add(`id:${val.toolCallId}`);
+      if (val?.filledParameters) tokToolIn += estimateBilingualTokens(JSON.stringify(val.filledParameters));
+    } else if (type === &quot;event&quot; &amp;&amp; (name === &quot;ToolCallTrace:Completed&quot; || name === &quot;ToolCallTrace&quot;)) {
+      sawHarness = hasAi = true; inThinking = false;
+      if (val?.toolCallId) seenToolIds.add(`id:${val.toolCallId}`);
+      else if (name === &quot;ToolCallTrace:Completed&quot;) anonymousTools += 1;
+      if (val?.result !== undefined) tokToolOut += estimateBilingualTokens(JSON.stringify(val.result));
+    } else if (type === &quot;event&quot; &amp;&amp; name === &quot;HookCallTrace:Completed&quot;) {
+      sawHarness = true; hooksFlows += 1;
+      if (val?.output !== undefined) tokToolOut += estimateBilingualTokens(JSON.stringify(val.output));
+    } else if (vt === &quot;DynamicPlanStepTriggered&quot;) {
+      hasAi = true; inThinking = false;
+      /workflow|flow/i.test(String(val?.taskDialogId || name)) ? (hooksFlows += 1) : (anonymousTools += 1);
+    } else if (vt === &quot;KnowledgeTraceData&quot;) {
+      hasAi = true; inThinking = false;
+      /tenantgraphgrounding|graphgrounding/i.test(JSON.stringify(val || {})) ? (graphGroundings += 1) : (genAnswers += 1);
+    } else if (type === &quot;message&quot; &amp;&amp; act.text) {
+      inThinking = false;
+      if (!sawHarness &amp;&amp; !hasAi) genAnswers = Math.max(genAnswers, 1);
+    }
   }
-  const classic = botMsgs &gt; 0 &amp;&amp; !hasAi ? botMsgs : 0;
-  const raw = hasHarness
-    ? tools * 5 + hooksFlows * 0.13 + (tokIn * 1.5 + tokOut * 4.5) / 1000 + loops * 3 + 2
-    : Math.max(1, classic + gen * 2 + tools * 5 + graph * 10 + hooksFlows * 0.13);
-  const est = Math.round(raw * calibratedAlpha * 100) / 100;
+
+  const tools = seenToolIds.size + anonymousTools;
+  const tokInNew = estimateBilingualTokens(userText) + tokToolOut;
+  const tokThinking = reasoningText ? estimateBilingualTokens(reasoningText) : tokThinkingEvents;
+  const tokOut = tokThinking + tokToolIn + estimateBilingualTokens(answerText);
+  const useM2 = sawHarness || loops &gt; 0 || tokThinking &gt; 0;
+
+  let rawCredits = 0;
+  let items = [];
+  if (useM2) {
+    items = [
+      { id: &quot;tools&quot;,  label: &quot;Tools (5 Cr)&quot;,         credits: tools * 5.0 },
+      { id: &quot;loops&quot;,  label: &quot;Loops (3 Cr)&quot;,         credits: loops * 3.0 },
+      { id: &quot;base&quot;,   label: &quot;Base Turn (2 Cr)&quot;,     credits: 2.0 },
+      { id: &quot;tokens&quot;, label: &quot;Visible Tokens&quot;,       credits: (tokInNew * 1.5 + tokOut * 4.5) / 1000.0 },
+      { id: &quot;hooks&quot;,  label: &quot;Hooks / Flows (0.13)&quot;, credits: hooksFlows * 0.13 },
+    ];
+    rawCredits = items.reduce((sum, x) =&gt; sum + x.credits, 0);
+  } else {
+    const classic = answerText &amp;&amp; !hasAi &amp;&amp; genAnswers === 0 ? 1 : 0;
+    items = [
+      { id: &quot;graph&quot;,   label: &quot;Graph Grounding (10)&quot;, credits: graphGroundings * 10.0 },
+      { id: &quot;tools&quot;,   label: &quot;Actions (5 Cr)&quot;,       credits: tools * 5.0 },
+      { id: &quot;gen&quot;,     label: &quot;Generative (2 Cr)&quot;,    credits: genAnswers * 2.0 },
+      { id: &quot;classic&quot;, label: &quot;Classic (1 Cr)&quot;,       credits: classic * 1.0 },
+      { id: &quot;flows&quot;,   label: &quot;Agent Flows (0.13)&quot;,   credits: hooksFlows * 0.13 },
+    ];
+    rawCredits = Math.max(1.0, items.reduce((sum, x) =&gt; sum + x.credits, 0));
+  }
+
+  const scale = Number.isFinite(alpha) &amp;&amp; alpha &gt; 0 ? alpha : 1.0;
+  const estimatedCredits = Math.round(rawCredits * scale * 100) / 100;
   const band = isWarm ? 0.35 : 0.5;
-  return { est, rangeLow: +(est * (1 - band)).toFixed(2), rangeHigh: +(est * (1 + band)).toFixed(2), loops, tools };
+  const components = items.map((x) =&gt; ({
+    ...x,
+    credits: Math.round(x.credits * scale * 1000) / 1000,
+    sharePct: Math.round((x.credits / (rawCredits || 1)) * 1000) / 10,
+  }));
+
+  return {
+    mode: useM2 ? &quot;M2-Harness&quot; : &quot;M1-Standard&quot;,
+    rawCredits: Math.round(rawCredits * 100) / 100,
+    estimatedCredits,
+    rangeLow: Math.max(0.1, Math.round(estimatedCredits * (1 - band) * 100) / 100),
+    rangeHigh: Math.round(estimatedCredits * (1 + band) * 100) / 100,
+    loops,
+    tools,
+    hooksFlows,
+    visibleTokens: Math.round(tokInNew + tokOut),
+    components,
+  };
 }</code></pre></div>
+              </div>
+            </article>
+            <article class="subsection-item" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="false">
+                <span data-zh="D2E 后台统一调用接口与 Credit 预估整合方式" data-en="Unified Backend D2E Client &amp;amp; Credit Estimator Integration Patterns">D2E 后台统一调用接口与 Credit 预估整合方式</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="在生产系统中，直接由浏览器持 Entra 令牌访问 Power Platform D2E 接口只适合内部调试页；面向多前端与第三方业务系统时，建议把所有上游 D2E 请求统一收口到 &lt;strong&gt;BFF / Router 网关的 &lt;code&gt;D2EClient&lt;/code&gt;&lt;/strong&gt;，并在网关消费原始 SSE 帧的环节完成单轮 Credit 预估与脱敏输出。" data-en="Direct browser-to-D2E calls are suited to internal diagnostics; for production multi-client workloads, consolidate upstream D2E traffic behind a single &lt;strong&gt;BFF / Router &lt;code&gt;D2EClient&lt;/code&gt;&lt;/strong&gt; so the gateway computes per-turn credit estimates before sanitizing raw trace payloads.">在生产系统中，直接由浏览器持 Entra 令牌访问 Power Platform D2E 接口只适合内部调试页；面向多前端与第三方业务系统时，建议把所有上游 D2E 请求统一收口到 <strong>BFF / Router 网关的 <code>D2EClient</code></strong>，并在网关消费原始 SSE 帧的环节完成单轮 Credit 预估与脱敏输出。</p>
+<div class="code-block"><pre><code class="language-javascript">// 2) 后台统一 D2E 上游客户端（建会话 + 发轮次 + 统一 SSE 逐帧消费）
+export class D2EClient {
+  constructor({ environmentHost, schemaName, apiVersion = &quot;1&quot;, runtimePath = &quot;agenticruntime/3p/dataverse-backed&quot;, getToken }) {
+    this.environmentHost = environmentHost; // 例：https://&lt;env-prefix&gt;.&lt;env-suffix&gt;.environment.api.powerplatform.com
+    this.schemaName = schemaName;           // Copilot Studio Agent Schema Name
+    this.apiVersion = apiVersion;           // New Copilot /3p 使用 &quot;1&quot;，Classic 使用 &quot;2022-03-01-preview&quot;
+    this.runtimePath = runtimePath;
+    this.getToken = getToken;               // 获取 https://api.powerplatform.com/.default 委托或应用令牌
+  }
+
+  conversationsUrl(conversationId) {
+    const base = `${this.environmentHost}/copilotstudio/${this.runtimePath}/authenticated/bots/${encodeURIComponent(this.schemaName)}/conversations`;
+    const path = conversationId ? `${base}/${encodeURIComponent(conversationId)}` : base;
+    return `${path}?api-version=${encodeURIComponent(this.apiVersion)}`;
+  }
+
+  async postSse(url, body, signal) {
+    const token = await this.getToken();
+    const res = await fetch(url, {
+      method: &quot;POST&quot;,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        &quot;Content-Type&quot;: &quot;application/json&quot;,
+        Accept: &quot;text/event-stream&quot;,
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok || !res.body) throw new Error(`D2E HTTP ${res.status}`);
+    return res;
+  }
+
+  async createConversation(signal) {
+    const res = await this.postSse(this.conversationsUrl(), { emitStartConversationEvent: true }, signal);
+    let conversationId = res.headers.get(&quot;x-ms-conversationid&quot;);
+    await this.consumeActivities(res, (act) =&gt; { conversationId ||= act?.conversation?.id; });
+    if (!conversationId) throw new Error(&quot;UPSTREAM_CONVERSATION_ID_MISSING&quot;);
+    return conversationId;
+  }
+
+  async openTurn({ upstreamConversationId, text, signal }) {
+    return this.postSse(
+      this.conversationsUrl(upstreamConversationId),
+      { activity: { type: &quot;message&quot;, text, conversation: { id: upstreamConversationId } } },
+      signal
+    );
+  }
+
+  async consumeActivities(res, onActivity) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = &quot;&quot;;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, &quot;\n&quot;);
+      let sep;
+      while ((sep = buffer.indexOf(&quot;\n\n&quot;)) !== -1) {
+        const block = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        const dataLines = block.split(&quot;\n&quot;).filter((l) =&gt; l.startsWith(&quot;data:&quot;)).map((l) =&gt; l.slice(5).trim());
+        const payload = dataLines.join(&quot;\n&quot;);
+        if (!payload || payload === &quot;[DONE]&quot;) continue;
+        try {
+          const act = JSON.parse(payload);
+          if (act &amp;&amp; typeof act === &quot;object&quot; &amp;&amp; (await onActivity(act)) === false) return;
+        } catch { /* 忽略非 JSON 心跳帧 */ }
+      }
+    }
+  }
+}</code></pre></div>
+              </div>
+            </article>
+            <article class="subsection-item" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="false">
+                <span data-zh="三种整合架构对比与推荐落地点" data-en="Comparing Three Integration Topologies &amp;amp; Recommended Placement">三种整合架构对比与推荐落地点</span>
+              </button>
+              <div class="subsection-content">
+                <div class="compare-table-wrap"><table class="simple-table compare-table">
+<thead>
+<tr>
+<th data-zh="整合模式" data-en="Integration Mode">整合模式</th>
+<th data-zh="调用链路" data-en="Request Path">调用链路</th>
+<th data-zh="预估执行位置" data-en="Estimator Location">预估执行位置</th>
+<th data-zh="安全与信号完整度" data-en="Security &amp;amp; Signal Fidelity">安全与信号完整度</th>
+<th data-zh="适用场景" data-en="Best Fit">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-zh="&lt;strong&gt;模式 ①：后台统一 &lt;code&gt;/v1&lt;/code&gt; 归约网关（推荐）&lt;/strong&gt;" data-en="&lt;strong&gt;Pattern 1: Unified &lt;code&gt;/v1&lt;/code&gt; Reduced Gateway (Recommended)&lt;/strong&gt;"><strong>模式 ①：后台统一 <code>/v1</code> 归约网关（推荐）</strong></td>
+<td data-zh="业务前端 &lt;span class=&quot;math-inline&quot; data-latex=&quot;\rightarrow&quot;&gt;\rightarrow&lt;/span&gt; &lt;code&gt;POST /v1/conversations/:id/turns&lt;/code&gt; &lt;span class=&quot;math-inline&quot; data-latex=&quot;\rightarrow&quot;&gt;\rightarrow&lt;/span&gt; &lt;code&gt;D2EClient&lt;/code&gt; &lt;span class=&quot;math-inline&quot; data-latex=&quot;\rightarrow&quot;&gt;\rightarrow&lt;/span&gt; D2E" data-en="Client -&amp;gt; &lt;code&gt;/v1/.../turns&lt;/code&gt; -&amp;gt; &lt;code&gt;D2EClient&lt;/code&gt; -&amp;gt; D2E">业务前端 <span class="math-inline" data-latex="\rightarrow">\rightarrow</span> <code>POST /v1/conversations/:id/turns</code> <span class="math-inline" data-latex="\rightarrow">\rightarrow</span> <code>D2EClient</code> <span class="math-inline" data-latex="\rightarrow">\rightarrow</span> D2E</td>
+<td data-zh="&lt;strong&gt;网关 &lt;code&gt;D2ETurnReducer&lt;/code&gt; 内部&lt;/strong&gt;，趁原始帧未脱敏前完成估算，仅在 &lt;code&gt;final&lt;/code&gt; 事件下发数值与占比" data-en="&lt;strong&gt;Inside &lt;code&gt;D2ETurnReducer&lt;/code&gt;&lt;/strong&gt; before sanitizing traces; emits numeric summary + component shares in &lt;code&gt;final&lt;/code&gt;"><strong>网关 <code>D2ETurnReducer</code> 内部</strong>，趁原始帧未脱敏前完成估算，仅在 <code>final</code> 事件下发数值与占比</td>
+<td data-zh="&lt;strong&gt;最优&lt;/strong&gt;：不向客户端暴露原始思维链与工具入参，同时保留 100% Token/工具观测精度，并可同步写方案 A 映射表" data-en="&lt;strong&gt;Optimal&lt;/strong&gt;: hides raw thoughts/tool args from clients, keeps 100% signal accuracy, and feeds Scheme A staging"><strong>最优</strong>：不向客户端暴露原始思维链与工具入参，同时保留 100% Token/工具观测精度，并可同步写方案 A 映射表</td>
+<td data-zh="企业生产 Web/App、多租户或第三方集成" data-en="Production enterprise apps &amp;amp; third-party callers">企业生产 Web/App、多租户或第三方集成</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;模式 ②：管理员透传验证网关&lt;/strong&gt;" data-en="&lt;strong&gt;Pattern 2: Admin Passthrough Gateway&lt;/strong&gt;"><strong>模式 ②：管理员透传验证网关</strong></td>
+<td data-zh="验证页 &lt;span class=&quot;math-inline&quot; data-latex=&quot;\rightarrow&quot;&gt;\rightarrow&lt;/span&gt; &lt;code&gt;POST /admin/api/verification/conversations/:id&lt;/code&gt; &lt;span class=&quot;math-inline&quot; data-latex=&quot;\rightarrow&quot;&gt;\rightarrow&lt;/span&gt; &lt;code&gt;D2EClient&lt;/code&gt; &lt;span class=&quot;math-inline&quot; data-latex=&quot;\rightarrow&quot;&gt;\rightarrow&lt;/span&gt; D2E" data-en="Verification UI -&amp;gt; &lt;code&gt;/admin/api/verification&lt;/code&gt; -&amp;gt; &lt;code&gt;D2EClient&lt;/code&gt; -&amp;gt; D2E">验证页 <span class="math-inline" data-latex="\rightarrow">\rightarrow</span> <code>POST /admin/api/verification/conversations/:id</code> <span class="math-inline" data-latex="\rightarrow">\rightarrow</span> <code>D2EClient</code> <span class="math-inline" data-latex="\rightarrow">\rightarrow</span> D2E</td>
+<td data-zh="网关仅改写不透明 &lt;code&gt;conversationId&lt;/code&gt; 并透传原始帧，前端渲染时计算并弹出 LaTeX 占比详情" data-en="Gateway rewrites opaque &lt;code&gt;conversationId&lt;/code&gt; and forwards raw frames; UI computes and renders KaTeX breakdown">网关仅改写不透明 <code>conversationId</code> 并透传原始帧，前端渲染时计算并弹出 LaTeX 占比详情</td>
+<td data-zh="需管理员鉴权，原始 &lt;code&gt;thought&lt;/code&gt;/&lt;code&gt;toolCall&lt;/code&gt; 帧完整可见" data-en="Admin-gated; full raw &lt;code&gt;thought&lt;/code&gt;/&lt;code&gt;toolCall&lt;/code&gt; visibility">需管理员鉴权，原始 <code>thought</code>/<code>toolCall</code> 帧完整可见</td>
+<td data-zh="协议回归测试、Router 与直连页逐帧 Diff" data-en="Protocol regression &amp;amp; direct-vs-router diffing">协议回归测试、Router 与直连页逐帧 Diff</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;模式 ③：浏览器直连 D2E&lt;/strong&gt;" data-en="&lt;strong&gt;Pattern 3: Browser Direct-to-Engine&lt;/strong&gt;"><strong>模式 ③：浏览器直连 D2E</strong></td>
+<td data-zh="浏览器 MSAL &lt;span class=&quot;math-inline&quot; data-latex=&quot;\rightarrow&quot;&gt;\rightarrow&lt;/span&gt; Power Platform D2E API" data-en="Browser MSAL -&amp;gt; Power Platform D2E API">浏览器 MSAL <span class="math-inline" data-latex="\rightarrow">\rightarrow</span> Power Platform D2E API</td>
+<td data-zh="纯前端在消费 SSE 活动后直接调用 &lt;code&gt;estimateTurnCredits()&lt;/code&gt;，点击 &lt;code&gt;Est.&lt;/code&gt; 弹出公式与占比浮窗" data-en="Client-side on SSE completion; clicking &lt;code&gt;Est.&lt;/code&gt; opens KaTeX breakdown popover">纯前端在消费 SSE 活动后直接调用 <code>estimateTurnCredits()</code>，点击 <code>Est.</code> 弹出公式与占比浮窗</td>
+<td data-zh="无需部署后端，但要求终端用户具备 Entra 登录与环境访问权限，无法直接代写方案 A 表" data-en="Zero backend footprint, but requires interactive Entra login and cannot run server-side Scheme A writes">无需部署后端，但要求终端用户具备 Entra 登录与环境访问权限，无法直接代写方案 A 表</td>
+<td data-zh="内部快速原型、单 Agent 压测与实时调优" data-en="Internal prototypes, benchmarking &amp;amp; tuning">内部快速原型、单 Agent 压测与实时调优</td>
+</tr>
+</tbody>
+</table></div>
+<div class="code-block"><pre><code class="language-javascript">// 3) 推荐整合方式：在统一网关 `/v1/conversations/:id/turns` 归约层内集成 Credit 预估与方案 A 落库
+app.post(&quot;/v1/conversations/:id/turns&quot;, authenticateCaller, async (req, res) =&gt; {
+  const { text, clientTurnId } = req.body;
+  const lease = await conversationStore.beginTurn(req.params.id, req.caller.subject, clientTurnId);
+  const upstreamRes = await d2eClient.openTurn({
+    upstreamConversationId: lease.conversation.upstreamConversationId,
+    text,
+  });
+
+  const turnActivities = [];
+  const reducer = new D2ETurnReducer(clientTurnId);
+  const writer = new SseWriter(res);
+  writer.open(req.correlationId);
+
+  await d2eClient.consumeActivities(upstreamRes, (activity) =&gt; {
+    // 1. 在脱敏丢弃之前，网关内存中保留本轮原始活动供估算使用（不落盘原文）
+    turnActivities.push(activity);
+
+    for (const evt of reducer.reduce(activity)) {
+      if (evt.type === &quot;final&quot;) {
+        // 2. 轮次结束时调用共享 estimateTurnCredits，仅下发脱敏后的数值汇总与要素占比
+        const creditEstimate = estimateTurnCredits({
+          userText: text,
+          answerText: evt.text,
+          activities: turnActivities,
+          isHarness: true,
+          alpha: calibrationCache.getAlpha(lease.conversation.agentId, &quot;full-trace&quot;),
+          isWarm: calibrationCache.isWarm(lease.conversation.agentId, &quot;full-trace&quot;),
+        });
+        writer.write({ ...evt, creditEstimate });
+        metrics.recordTurnCreditEstimate(lease.conversation.agentId, creditEstimate);
+
+        // 3. 异步幂等写入方案 A 映射表（0 额外 Credit），供次日 PPAC T+1 权威平账
+        void upsertExternalSessionMap({
+          conversationId: lease.conversation.upstreamConversationId,
+          callerUserId: req.caller.userId,
+          costCenter: req.caller.costCenter,
+          estimatedCreditsDelta: creditEstimate.estimatedCredits,
+        });
+      } else {
+        writer.write(evt); // stage / answer 均已剥离敏感思维链与工具原始参数
+      }
+    }
+    return !reducer.concluded;
+  });
+  writer.close();
+});</code></pre></div>
 <blockquote>
-<p data-zh="&lt;strong&gt;工程呈现边界&lt;/strong&gt;：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 &lt;strong&gt;35%–40%&lt;/strong&gt;。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 &lt;strong&gt;点估计 + 区间（热启动 &lt;code&gt;±35%&lt;/code&gt; / 冷启动 &lt;code&gt;±50%&lt;/code&gt;）&lt;/strong&gt; 并提示“次日以 PPAC 实账为准”；若需 0% Token 误差，则须将 Agent 模型切换至 &lt;strong&gt;BYOM（Azure AI Foundry）+ Azure APIM AI Gateway&lt;/strong&gt;。" data-en="&lt;strong&gt;Operational Boundary&lt;/strong&gt;: Because hosted transcripts omit system-prompt size, prompt-cache hit ratios, and hidden sub-flows, warm out-of-sample WAPE converges around &lt;strong&gt;35%–40%&lt;/strong&gt;. External UIs should display &lt;strong&gt;point estimate + confidence band (&lt;code&gt;±35%&lt;/code&gt; warm / &lt;code&gt;±50%&lt;/code&gt; cold)&lt;/strong&gt; labeled as near-real-time approximations reconciled T+1 via PPAC; workloads requiring 0% token error must route through &lt;strong&gt;BYOM (Azure AI Foundry) + Azure APIM AI Gateway&lt;/strong&gt;."><strong>工程呈现边界</strong>：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 <strong>35%–40%</strong>。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 <strong>点估计 + 区间（热启动 <code>±35%</code> / 冷启动 <code>±50%</code>）</strong> 并提示“次日以 PPAC 实账为准”；若需 0% Token 误差，则须将 Agent 模型切换至 <strong>BYOM（Azure AI Foundry）+ Azure APIM AI Gateway</strong>。</p>
+<p data-zh="&lt;strong&gt;工程呈现边界&lt;/strong&gt;：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 &lt;strong&gt;35%–40%&lt;/strong&gt;。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 &lt;strong&gt;点估计 + 区间（热启动 &lt;code&gt;±35%&lt;/code&gt; / 冷启动 &lt;code&gt;±50%&lt;/code&gt;）&lt;/strong&gt; 并提示“次日以 PPAC 实账为准”（前端可点击 &lt;code&gt;Est. ~X.X Cr&lt;/code&gt; 弹出 KaTeX 公式与各要素占比浮窗，便于研发与业务团队核查工具调用与推理轮次对额度的影响）；若需 0% Token 误差，则须将 Agent 模型切换至 &lt;strong&gt;BYOM（Azure AI Foundry）+ Azure APIM AI Gateway&lt;/strong&gt;。" data-en="&lt;strong&gt;Operational Boundary&lt;/strong&gt;: Because hosted transcripts omit system-prompt size, prompt-cache hit ratios, and hidden sub-flows, warm out-of-sample WAPE converges around &lt;strong&gt;35%–40%&lt;/strong&gt;. External UIs should display &lt;strong&gt;point estimate + confidence band (&lt;code&gt;±35%&lt;/code&gt; warm / &lt;code&gt;±50%&lt;/code&gt; cold)&lt;/strong&gt; labeled as near-real-time approximations reconciled T+1 via PPAC (clicking &lt;code&gt;Est. ~X.X Cr&lt;/code&gt; can open a KaTeX + Markdown breakdown popover showing component shares); workloads requiring 0% token error must route through &lt;strong&gt;BYOM (Azure AI Foundry) + Azure APIM AI Gateway&lt;/strong&gt;."><strong>工程呈现边界</strong>：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 <strong>35%–40%</strong>。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 <strong>点估计 + 区间（热启动 <code>±35%</code> / 冷启动 <code>±50%</code>）</strong> 并提示“次日以 PPAC 实账为准”（前端可点击 <code>Est. ~X.X Cr</code> 弹出 KaTeX 公式与各要素占比浮窗，便于研发与业务团队核查工具调用与推理轮次对额度的影响）；若需 0% Token 误差，则须将 Agent 模型切换至 <strong>BYOM（Azure AI Foundry）+ Azure APIM AI Gateway</strong>。</p>
 </blockquote>
               </div>
             </article>
@@ -1033,8 +1302,8 @@ export function estimateD2ETurnCredits(
 
         <section id="reconciliation-math" class="section" data-reveal data-present-title-zh="双轨切片对账与定点数强平账算法" data-present-title-en="Per-Slice Dual-Track Reconciliation &amp; Largest Remainder Math">
           <div class="section-head">
-            <p class="section-kicker">07 / Slice Reconciliation &amp; LRM Math</p>
-            <h2 data-zh="7. 双轨切片对账与定点数强平账算法" data-en="7. Per-Slice Dual-Track Reconciliation &amp; Largest Remainder Math">7. 双轨切片对账与定点数强平账算法</h2>
+            <p class="section-kicker">08 / Slice Reconciliation &amp; LRM Math</p>
+            <h2 data-zh="8. 双轨切片对账与定点数强平账算法" data-en="8. Per-Slice Dual-Track Reconciliation &amp; Largest Remainder Math">8. 双轨切片对账与定点数强平账算法</h2>
             <p data-zh="在财务分账场景中，最致命的错误是用全局系数 &lt;code&gt;全租户官方总额 / 全租户微观总额&lt;/code&gt; 直接放大个人消耗（在本租户实测中会触发 38.35× 失真，把无关环境的 Flow 账单全摊给少数交互员工）。本系统在核心引擎中强制按 &lt;code&gt;(Environment, Agent, Date)&lt;/code&gt; 最小原子切片执行对账：" data-en="The single most dangerous FinOps bug is scaling users by a tenant-wide ratio (&lt;code&gt;Total Official / Total Micro&lt;/code&gt;), which in our live tenant inflated individual users by 38.35x with unrelated Flow bills. Our reconciler enforces strict per-&lt;code&gt;(Environment, Agent, Date)&lt;/code&gt; slice accounting:">在财务分账场景中，最致命的错误是用全局系数 <code>全租户官方总额 / 全租户微观总额</code> 直接放大个人消耗（在本租户实测中会触发 38.35× 失真，把无关环境的 Flow 账单全摊给少数交互员工）。本系统在核心引擎中强制按 <code>(Environment, Agent, Date)</code> 最小原子切片执行对账：</p>
           </div>
 
@@ -1048,7 +1317,7 @@ C_{\text{alloc}}(k, e, a, d) &amp;= C_{\text{official}}(e, a, d) \times \frac{W_
 \sum_{k} C_{\text{alloc}}(k, e, a, d) &amp;= C_{\text{official}}(e, a, d)
 \end{aligned}</div>
 
-          <div class="comparison-grid section-grid-spaced" data-present-step data-present-surface="unframed" data-step-title="两种企业级对账口径：财务强平账 (Mode A) vs 运维审计池 (Mode B)" data-step-title-en="Two Reconciliation Modes: Financial Hard-Close (Mode A) vs. Audit Pool (Mode B)" data-present-title-zh="两种企业级对账口径：财务强平账 (Mode A) vs 运维审计池 (Mode B)" data-present-title-en="Two Reconciliation Modes: Financial Hard-Close (Mode A) vs. Audit Pool (Mode B)" data-step-label="07 / Slice Reconciliation &amp; LRM Math" data-step-label-en="07 / Slice Reconciliation &amp; LRM Math" data-present-i18n-invariant="label">
+          <div class="comparison-grid section-grid-spaced" data-present-step data-present-surface="unframed" data-step-title="两种企业级对账口径：财务强平账 (Mode A) vs 运维审计池 (Mode B)" data-step-title-en="Two Reconciliation Modes: Financial Hard-Close (Mode A) vs. Audit Pool (Mode B)" data-present-title-zh="两种企业级对账口径：财务强平账 (Mode A) vs 运维审计池 (Mode B)" data-present-title-en="Two Reconciliation Modes: Financial Hard-Close (Mode A) vs. Audit Pool (Mode B)" data-step-label="08 / Slice Reconciliation &amp; LRM Math" data-step-label-en="08 / Slice Reconciliation &amp; LRM Math" data-present-i18n-invariant="label">
             <article class="comparison-card next">
               <span class="comparison-label" data-zh="口径 A：`ProRataAllocation`（财务等比校准平账）" data-en="Mode A: `ProRataAllocation` (Financial Hard-Close)">口径 A：`ProRataAllocation`（财务等比校准平账）</span>
               <h3 data-zh="切片内等比校准 + 零转录归属池 + LRM 零尾差" data-en="In-Slice Pro-Rata + Owner Fallback Pool + Zero Tail-Penny Drift">切片内等比校准 + 零转录归属池 + LRM 零尾差</h3>
@@ -1066,17 +1335,17 @@ C_{\text{alloc}}(k, e, a, d) &amp;= C_{\text{official}}(e, a, d) \times \frac{W_
 
         <section id="dataverse-schema" class="section" data-reveal data-present-title-zh="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型" data-present-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging">
           <div class="section-head">
-            <p class="section-kicker">08 / Dataverse 7-Table Schema &amp; ER Model</p>
-            <h2 data-zh="8. 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型" data-en="8. Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging">8. 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型</h2>
+            <p class="section-kicker">09 / Dataverse 7-Table Schema &amp; ER Model</p>
+            <h2 data-zh="9. 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型" data-en="9. Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging">9. 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型</h2>
             <p data-zh="为将上游 T+1 官方账单、子环境转录摘要、组织维度、分账策略与方案 A 外部网关会话映射统一持久化在 Target Env Dataverse 中，采用单一 Power Platform Solution（&lt;code&gt;CopilotCreditAnalysisDashboard&lt;/code&gt;，专属 Publisher 前缀 &lt;code&gt;cc_&lt;/code&gt;，选项集前缀 &lt;code&gt;86420&lt;/code&gt;）集中托管以下 &lt;strong&gt;7 张核心表、7 个业务自然键（Alternate Key）与 9 条 1:N 关系&lt;/strong&gt;。全部额度字段统一使用 &lt;code&gt;Decimal(18,4)&lt;/code&gt; 定点数精度，且中心库默认零对话正文存储 [4][5]。" data-en="To persist T+1 official ledgers, child transcript summaries, user/org mappings, chargeback policies, and Scheme A external gateway mappings inside Target Env Dataverse, consolidate all &lt;strong&gt;7 tables, 7 Alternate Keys, and 9 one-to-many relationships&lt;/strong&gt; under a single Power Platform Solution (&lt;code&gt;CopilotCreditAnalysisDashboard&lt;/code&gt;, publisher prefix &lt;code&gt;cc_&lt;/code&gt;, option prefix &lt;code&gt;86420&lt;/code&gt;). Every credit column uses fixed-point &lt;code&gt;Decimal(18,4)&lt;/code&gt; precision, and the central hub stores zero raw chat text [4][5].">为将上游 T+1 官方账单、子环境转录摘要、组织维度、分账策略与方案 A 外部网关会话映射统一持久化在 Target Env Dataverse 中，采用单一 Power Platform Solution（<code>CopilotCreditAnalysisDashboard</code>，专属 Publisher 前缀 <code>cc_</code>，选项集前缀 <code>86420</code>）集中托管以下 <strong>7 张核心表、7 个业务自然键（Alternate Key）与 9 条 1:N 关系</strong>。全部额度字段统一使用 <code>Decimal(18,4)</code> 定点数精度，且中心库默认零对话正文存储 [4][5]。</p>
           </div>
 
-          <figure class="sr-figure generated-diagram is-inline-svg" data-present-step data-present-surface="unframed" data-step-title="Copilot Credit 中心 Dataverse 七表实体关系图（ER 模型 · 9 条 1:N 关系 + 方案 A 映射关联）" data-step-title-en="Copilot Credit Central Dataverse 7-Table Entity-Relationship (ER) Model (9 One-to-Many Links + Scheme A Join)" data-present-title-zh="Copilot Credit 中心 Dataverse 七表实体关系图（ER 模型 · 9 条 1:N 关系 + 方案 A 映射关联）" data-present-title-en="Copilot Credit Central Dataverse 7-Table Entity-Relationship (ER) Model (9 One-to-Many Links + Scheme A Join)" data-step-label="08 / Dataverse 7-Table Schema &amp; ER Model" data-step-label-en="08 / Dataverse 7-Table Schema &amp; ER Model" data-present-i18n-invariant="label">
+          <figure class="sr-figure generated-diagram is-inline-svg" data-present-step data-present-surface="unframed" data-step-title="Copilot Credit 中心 Dataverse 七表实体关系图（ER 模型 · 9 条 1:N 关系 + 方案 A 映射关联）" data-step-title-en="Copilot Credit Central Dataverse 7-Table Entity-Relationship (ER) Model (9 One-to-Many Links + Scheme A Join)" data-present-title-zh="Copilot Credit 中心 Dataverse 七表实体关系图（ER 模型 · 9 条 1:N 关系 + 方案 A 映射关联）" data-present-title-en="Copilot Credit Central Dataverse 7-Table Entity-Relationship (ER) Model (9 One-to-Many Links + Scheme A Join)" data-step-label="09 / Dataverse 7-Table Schema &amp; ER Model" data-step-label-en="09 / Dataverse 7-Table Schema &amp; ER Model" data-present-i18n-invariant="label">
             <svg class="sr-figure-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 696" role="img" aria-labelledby="dataverse-6table-er-6-title dataverse-6table-er-6-desc"><title id="dataverse-6table-er-6-title">Copilot Credit 中心 Dataverse 七表实体关系图（ER 模型 · 9 条 1:N 关系）</title><desc id="dataverse-6table-er-6-desc">architecture topology with 7 nodes and 10 edges</desc><defs><marker id="dataverse-6table-er-6-arrow" markerWidth="10" markerHeight="10" refX="8.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1,1 L8.5,4 L1,7" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g data-group-id="er-root-dims"><rect x="36" y="24" width="1368" height="196" rx="16" fill="var(--fig-group-bg-1, rgba(255, 250, 244, 0.72))" stroke="var(--fig-group-border, rgba(23, 36, 48, 0.11))" stroke-width="1.25"/><path d="M 52 25 H 1388" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.6))" stroke-width="1"/><line x1="36" y1="70" x2="1404" y2="70" stroke="var(--fig-group-divider, rgba(23,36,48,0.08))" stroke-width="1"/><circle cx="58" cy="48" r="4.5" fill="var(--fig-role-accent-bar, #ea580c)"/><text class="sr-zh" x="70" y="53" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)">1. 顶层主数据维度表（Root Dimensions · 无上游外键依赖）</text><text class="sr-en" x="70" y="53" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)">1. Root Dimension Tables (Zero Upstream FK Dependencies)</text></g><g data-group-id="er-catalog-dim"><rect x="36" y="250" width="1368" height="196" rx="16" fill="var(--fig-group-bg-2, rgba(244, 248, 252, 0.72))" stroke="var(--fig-group-border, rgba(23, 36, 48, 0.11))" stroke-width="1.25"/><path d="M 52 251 H 1388" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.6))" stroke-width="1"/><line x1="36" y1="296" x2="1404" y2="296" stroke="var(--fig-group-divider, rgba(23,36,48,0.08))" stroke-width="1"/><circle cx="58" cy="274" r="4.5" fill="var(--fig-role-blue-bar, #2563eb)"/><text class="sr-zh" x="70" y="279" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-blue-text, #1e3a8a)">2. 资源目录与方案 A 外部网关暂存表（Resource Catalog &amp; Scheme A Gateway Staging）</text><text class="sr-en" x="70" y="279" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-blue-text, #1e3a8a)">2. Resource Catalog &amp; Scheme A External Gateway Staging</text></g><g data-group-id="er-facts-policy"><rect x="36" y="476" width="1368" height="196" rx="16" fill="var(--fig-group-bg-3, rgba(248, 245, 252, 0.72))" stroke="var(--fig-group-border, rgba(23, 36, 48, 0.11))" stroke-width="1.25"/><path d="M 52 477 H 1388" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.6))" stroke-width="1"/><line x1="36" y1="522" x2="1404" y2="522" stroke="var(--fig-group-divider, rgba(23,36,48,0.08))" stroke-width="1"/><circle cx="58" cy="500" r="4.5" fill="var(--fig-role-violet-bar, #7c3aed)"/><text class="sr-zh" x="70" y="505" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)">3. 双轨计费事实表与分账策略表（Dual-Track Facts &amp; Chargeback Policy）</text><text class="sr-en" x="70" y="505" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)">3. Dual-Track Billing Facts &amp; Chargeback Policy Tables</text></g><g data-edge-id="edge-1"><path d="M 389 198 L 389 318" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="198" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-2"><path d="M 389 198 L 389 225 Q 389 235 399 235 L 1041 235 Q 1051 235 1051 245 L 1051 318" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="198" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-3"><path d="M 389 198 L 389 225 Q 389 235 379 235 L 28 235 Q 18 235 18 245 L 18 451 Q 18 461 28 461 L 269 461 Q 279 461 279 471 L 279 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="198" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-4"><path d="M 389 198 L 389 225 Q 389 235 379 235 L 28 235 Q 18 235 18 245 L 18 451 Q 18 461 28 461 L 710 461 Q 720 461 720 471 L 720 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="198" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-5"><path d="M 389 198 L 389 225 Q 389 235 399 235 L 1412 235 Q 1422 235 1422 245 L 1422 451 Q 1422 461 1412 461 L 1171 461 Q 1161 461 1161 471 L 1161 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="198" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-6"><path d="M 389 424 L 389 451 Q 389 461 379 461 L 289 461 Q 279 461 279 471 L 279 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="424" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-7"><path d="M 389 424 L 389 451 Q 389 461 399 461 L 710 461 Q 720 461 720 471 L 720 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="424" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-8"><path d="M 389 424 L 389 451 Q 389 461 399 461 L 1151 461 Q 1161 461 1161 471 L 1161 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="389" cy="424" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-9"><path d="M 1051 198 L 1051 225 Q 1051 235 1061 235 L 1412 235 Q 1422 235 1422 245 L 1422 451 Q 1422 461 1412 461 L 730 461 Q 720 461 720 471 L 720 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="1051" cy="198" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-10"><path d="M 1051 424 L 1051 451 Q 1051 461 1041 461 L 730 461 Q 720 461 720 471 L 720 544" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#dataverse-6table-er-6-arrow)"/><circle cx="1051" cy="424" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-node-id="tbl-env"><defs><clipPath id="dataverse-6table-er-6-clip-tbl-env"><rect x="184" y="92" width="410" height="106" rx="13"/></clipPath></defs><rect x="184" y="92" width="410" height="106" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="184" y="92" width="410" height="106" rx="13" fill="var(--fig-role-violet-fill, rgba(124, 58, 237, 0.08))" stroke="var(--fig-role-violet-stroke, rgba(139, 92, 246, 0.42))" stroke-width="1.35"/><rect x="184" y="92" width="4.5" height="106" fill="var(--fig-role-violet-bar, #7c3aed)" clip-path="url(#dataverse-6table-er-6-clip-tbl-env)"/><line x1="196" y1="93" x2="582" y2="93" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)"><tspan x="391" y="133">cc_environmentregistry（环境注册表 · 13 列）</tspan></text><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="391" y="154">PK: cc_environmentregistryid · AK: AK_EnvId(cc_environment_id) ·</tspan><tspan x="391" y="168.5">配额 / BillingMode / 水位线</tspan></text></g><g class="sr-en"><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)"><tspan x="391" y="124">cc_environmentregistry (Environment Registry · 13</tspan><tspan x="391" y="142">cols)</tspan></text><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="391" y="163">PK: cc_environmentregistryid · AK: AK_EnvId(cc_environment_id) ·</tspan><tspan x="391" y="177.5">Quota / BillingMode / Watermarks</tspan></text></g></g><g data-node-id="tbl-user"><defs><clipPath id="dataverse-6table-er-6-clip-tbl-user"><rect x="846" y="92" width="410" height="106" rx="13"/></clipPath></defs><rect x="846" y="92" width="410" height="106" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="846" y="92" width="410" height="106" rx="13" fill="var(--fig-role-accent-fill, rgba(255, 122, 0, 0.09))" stroke="var(--fig-role-accent-stroke, rgba(234, 88, 12, 0.48))" stroke-width="1.35"/><rect x="846" y="92" width="4.5" height="106" fill="var(--fig-role-accent-bar, #ea580c)" clip-path="url(#dataverse-6table-er-6-clip-tbl-user)"/><line x1="858" y1="93" x2="1244" y2="93" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)"><tspan x="1053" y="133">cc_userorgdimension（互动发起者维度 · 11 列）</tspan></text><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1053" y="154">PK: cc_userorgdimensionid · AK: AK_SubjectKey · Entra 员工 /</tspan><tspan x="1053" y="168.5">EXT_* 外部调用者 / AUTO_ / ANON_</tspan></text></g><g class="sr-en"><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)"><tspan x="1053" y="124">cc_userorgdimension (Initiator &amp; Org Dimension · 11</tspan><tspan x="1053" y="142">cols)</tspan></text><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1053" y="163">PK: cc_userorgdimensionid · AK: AK_SubjectKey · Entra Users /</tspan><tspan x="1053" y="177.5">EXT_* Callers / AUTO_ / ANON_</tspan></text></g></g><g data-node-id="tbl-agent"><defs><clipPath id="dataverse-6table-er-6-clip-tbl-agent"><rect x="184" y="318" width="410" height="106" rx="13"/></clipPath></defs><rect x="184" y="318" width="410" height="106" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="184" y="318" width="410" height="106" rx="13" fill="var(--fig-role-blue-fill, rgba(37, 99, 235, 0.07))" stroke="var(--fig-role-blue-stroke, rgba(59, 130, 246, 0.42))" stroke-width="1.35"/><rect x="184" y="318" width="4.5" height="106" fill="var(--fig-role-blue-bar, #2563eb)" clip-path="url(#dataverse-6table-er-6-clip-tbl-agent)"/><line x1="196" y1="319" x2="582" y2="319" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-blue-text, #1e3a8a)"><tspan x="391" y="359">cc_agentcatalog（智能体与资源目录 · 11 列）</tspan></text><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="391" y="380">PK: cc_agentcatalogid · AK: AK_EnvBot · FK: cc_environment_id · 归</tspan><tspan x="391" y="394.5">属成本中心 / AuthMode</tspan></text></g><g class="sr-en"><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-blue-text, #1e3a8a)"><tspan x="391" y="359">cc_agentcatalog (Agent &amp; Resource Catalog · 11 cols)</tspan></text><text x="391" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="391" y="380">PK: cc_agentcatalogid · AK: AK_EnvBot · FK: cc_environment_id ·</tspan><tspan x="391" y="394.5">OwnerCC / AuthMode</tspan></text></g></g><g data-node-id="tbl-extmap"><defs><clipPath id="dataverse-6table-er-6-clip-tbl-extmap"><rect x="846" y="318" width="410" height="106" rx="13"/></clipPath></defs><rect x="846" y="318" width="410" height="106" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="846" y="318" width="410" height="106" rx="13" fill="var(--fig-role-amber-fill, rgba(217, 119, 6, 0.09))" stroke="var(--fig-role-amber-stroke, rgba(217, 119, 6, 0.44))" stroke-width="1.35"/><rect x="846" y="318" width="4.5" height="106" fill="var(--fig-role-amber-bar, #d97706)" clip-path="url(#dataverse-6table-er-6-clip-tbl-extmap)"/><line x1="858" y1="319" x2="1244" y2="319" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="1053" y="359">cc_externalsessionmap（方案 A 网关映射 · 13 列）</tspan></text><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1053" y="380">AK: AK_ExtSessionKey · FK: cc_environment_id? · T+0 登记</tspan><tspan x="1053" y="394.5">ConversationId ↔ EXT_* (PendingSync → Matched)</tspan></text></g><g class="sr-en"><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="1053" y="350">cc_externalsessionmap (Scheme A Gateway Map · 13</tspan><tspan x="1053" y="368">cols)</tspan></text><text x="1053" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1053" y="389">AK: AK_ExtSessionKey · FK: cc_environment_id? · T+0</tspan><tspan x="1053" y="403.5">ConversationId ↔ EXT_* (PendingSync → Matched)</tspan></text></g></g><g data-node-id="tbl-ledger"><defs><clipPath id="dataverse-6table-er-6-clip-tbl-ledger"><rect x="74" y="544" width="410" height="106" rx="13"/></clipPath></defs><rect x="74" y="544" width="410" height="106" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="74" y="544" width="410" height="106" rx="13" fill="var(--fig-role-rose-fill, rgba(225, 29, 72, 0.08))" stroke="var(--fig-role-rose-stroke, rgba(225, 29, 72, 0.48))" stroke-width="1.35"/><rect x="74" y="544" width="4.5" height="106" fill="var(--fig-role-rose-bar, #e11d48)" clip-path="url(#dataverse-6table-er-6-clip-tbl-ledger)"/><line x1="86" y1="545" x2="472" y2="545" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="281" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="281" y="585">cc_officialcreditledger（Track 1 官方日账单 · 14 列）</tspan></text><text x="281" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="281" y="606">AK: AK_LedgerKey(6 元组) · FKs: cc_environment_id, cc_agent_id? ·</tspan><tspan x="281" y="620.5">Decimal(18,4) Billed / NonBilled / PAYG</tspan></text></g><g class="sr-en"><text x="281" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="281" y="576">cc_officialcreditledger (Track 1 Official Ledger · 14</tspan><tspan x="281" y="594">cols)</tspan></text><text x="281" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="281" y="615">AK: AK_LedgerKey(6-tuple) · FKs: cc_environment_id, cc_agent_id?</tspan><tspan x="281" y="629.5">· Decimal(18,4) Billed / NonBilled / PAYG</tspan></text></g></g><g data-node-id="tbl-fact"><defs><clipPath id="dataverse-6table-er-6-clip-tbl-fact"><rect x="515" y="544" width="410" height="106" rx="13"/></clipPath></defs><rect x="515" y="544" width="410" height="106" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="515" y="544" width="410" height="106" rx="13" fill="var(--fig-role-rose-fill, rgba(225, 29, 72, 0.08))" stroke="var(--fig-role-rose-stroke, rgba(225, 29, 72, 0.48))" stroke-width="1.35"/><rect x="515" y="544" width="4.5" height="106" fill="var(--fig-role-rose-bar, #e11d48)" clip-path="url(#dataverse-6table-er-6-clip-tbl-fact)"/><line x1="527" y1="545" x2="913" y2="545" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="722" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="722" y="585">cc_conversationcostfact（Track 2 会话事实 · 25 列）</tspan></text><text x="722" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="722" y="606">AK: AK_SessionKey · FKs: Env, Agent, UserOrg · cc_conversation_id</tspan><tspan x="722" y="620.5">1:1 关联方案 A 映射 / 零正文</tspan></text></g><g class="sr-en"><text x="722" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="722" y="576">cc_conversationcostfact (Track 2 Session Fact · 25</tspan><tspan x="722" y="594">cols)</tspan></text><text x="722" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="722" y="615">AK: AK_SessionKey · FKs: Env, Agent, UserOrg · Joins Scheme A</tspan><tspan x="722" y="629.5">via cc_conversation_id / Zero raw text</tspan></text></g></g><g data-node-id="tbl-policy"><defs><clipPath id="dataverse-6table-er-6-clip-tbl-policy"><rect x="956" y="544" width="410" height="106" rx="13"/></clipPath></defs><rect x="956" y="544" width="410" height="106" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="956" y="544" width="410" height="106" rx="13" fill="var(--fig-role-amber-fill, rgba(217, 119, 6, 0.09))" stroke="var(--fig-role-amber-stroke, rgba(217, 119, 6, 0.44))" stroke-width="1.35"/><rect x="956" y="544" width="4.5" height="106" fill="var(--fig-role-amber-bar, #d97706)" clip-path="url(#dataverse-6table-er-6-clip-tbl-policy)"/><line x1="968" y1="545" x2="1354" y2="545" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="1163" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="1163" y="585">cc_chargebackpolicy（三级分账策略 · 13 列）</tspan></text><text x="1163" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1163" y="606">AK: AK_PolicyCode · FKs: cc_environment_id?, cc_agent_id? · 口径</tspan><tspan x="1163" y="620.5">A/B / FixedRatioSplit / 单价生效期</tspan></text></g><g class="sr-en"><text x="1163" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="1163" y="585">cc_chargebackpolicy (Chargeback Policy · 13 cols)</tspan></text><text x="1163" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1163" y="606">AK: AK_PolicyCode · FKs: cc_environment_id?, cc_agent_id? · Mode</tspan><tspan x="1163" y="620.5">A/B / FixedRatioSplit / Unit Price</tspan></text></g></g><g class="sr-edge-labels"><g><rect x="343" y="224" width="93" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="389" y="239" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N (Restrict)</text></g><g class="sr-zh"><rect x="756" y="224" width="126" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="819" y="239" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 网关映射 (可选)</text></g><g class="sr-en"><rect x="746" y="224" width="147" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="819" y="239" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Gateway Map (Opt)</text></g><g class="sr-zh"><rect x="105" y="450" width="89" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="149" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 所属环境</text></g><g class="sr-en"><rect x="97" y="450" width="104" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="149" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Env Ledger</text></g><g class="sr-zh"><rect x="325" y="450" width="89" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="369" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 会话环境</text></g><g class="sr-en"><rect x="324" y="450" width="90" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="369" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Env Fact</text></g><g class="sr-zh"><rect x="1229" y="450" width="126" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1292" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 环境策略 (可选)</text></g><g class="sr-en"><rect x="1227" y="450" width="131" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1292" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Env Policy (Opt)</text></g><g class="sr-zh"><rect x="255" y="450" width="126" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="318" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 资源账单 (可选)</text></g><g class="sr-en"><rect x="256" y="450" width="124" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="318" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Resource (Opt)</text></g><g class="sr-zh"><rect x="554" y="450" width="101" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="604" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 会话智能体</text></g><g class="sr-en"><rect x="554" y="450" width="100" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="604" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Agent Fact</text></g><g class="sr-zh"><rect x="822" y="450" width="138" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="891" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 智能体策略 (可选)</text></g><g class="sr-en"><rect x="820" y="450" width="142" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="891" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Agent Policy (Opt)</text></g><g class="sr-zh"><rect x="993" y="450" width="157" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1071" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N 互动发起者 (Restrict)</text></g><g class="sr-en"><rect x="1005" y="450" width="133" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1071" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">1:N Initiator Subject</text></g><g class="sr-zh"><rect x="739" y="450" width="194" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="836" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">按 cc_conversation_id 自动回填</text></g><g class="sr-en"><rect x="749" y="450" width="175" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="836" y="465" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Join via cc_conversation_id</text></g></g></svg>
             <figcaption class="diagram-caption"><span data-zh="图 6：中心 Dataverse 7 张 &lt;code&gt;cc_*&lt;/code&gt; 表的三层星型/雪花实体关系图（ER 模型）。顶层为环境与互动发起者主数据表，中层为挂靠环境的资源目录表与方案 A 外部网关暂存表（&lt;code&gt;cc_externalsessionmap&lt;/code&gt;），底层为双轨计费事实表与三级分账策略表。" data-en="Figure 6: Three-tier Entity-Relationship (ER) diagram of the seven central &lt;code&gt;cc_*&lt;/code&gt; Dataverse tables—root environment and initiator dimensions at the top, resource catalog and Scheme A gateway staging (&lt;code&gt;cc_externalsessionmap&lt;/code&gt;) in the middle, and dual-track billing facts plus chargeback policies at the bottom.">图 6：中心 Dataverse 7 张 <code>cc_*</code> 表的三层星型/雪花实体关系图（ER 模型）。顶层为环境与互动发起者主数据表，中层为挂靠环境的资源目录表与方案 A 外部网关暂存表（<code>cc_externalsessionmap</code>），底层为双轨计费事实表与三级分账策略表。</span><a href="./media/dataverse-6table-er.drawio" download data-zh="下载 .drawio" data-en="Download .drawio">下载 .drawio</a></figcaption>
           </figure>
 
-          <div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：对比矩阵" data-step-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Comparison Matrix" data-present-title-zh="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：对比矩阵" data-present-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Comparison Matrix" data-step-label="08 / Dataverse 7-Table Schema &amp; ER Model" data-step-label-en="08 / Dataverse 7-Table Schema &amp; ER Model" data-present-i18n-invariant="label"><table class="simple-table compare-table">
+          <div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：对比矩阵" data-step-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Comparison Matrix" data-present-title-zh="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：对比矩阵" data-present-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Comparison Matrix" data-step-label="09 / Dataverse 7-Table Schema &amp; ER Model" data-step-label-en="09 / Dataverse 7-Table Schema &amp; ER Model" data-present-i18n-invariant="label"><table class="simple-table compare-table">
 <thead>
 <tr>
 <th data-zh="逻辑表名" data-en="Logical Name">逻辑表名</th>
@@ -1139,7 +1408,7 @@ C_{\text{alloc}}(k, e, a, d) &amp;= C_{\text{official}}(e, a, d) \times \frac{W_
 </tbody>
 </table></div>
 
-          <div class="subsection-accordion" data-present-step data-present-surface="unframed" data-step-title="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：展开详解" data-step-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Deep Dive" data-present-title-zh="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：展开详解" data-present-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Deep Dive" data-step-label="08 / Dataverse 7-Table Schema &amp; ER Model" data-step-label-en="08 / Dataverse 7-Table Schema &amp; ER Model" data-present-i18n-invariant="label">
+          <div class="subsection-accordion" data-present-step data-present-surface="unframed" data-step-title="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：展开详解" data-step-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Deep Dive" data-present-title-zh="持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型：展开详解" data-present-title-en="Seven-Table Dataverse Schema &amp; ER Model for Credit Persistence &amp; Scheme A Staging: Deep Dive" data-step-label="09 / Dataverse 7-Table Schema &amp; ER Model" data-step-label-en="09 / Dataverse 7-Table Schema &amp; ER Model" data-present-i18n-invariant="label">
             <article class="subsection-item is-open" data-accordion>
               <button class="subsection-toggle" type="button" aria-expanded="true">
                 <span data-zh="维度与目录三表结构：&lt;code&gt;cc_environmentregistry&lt;/code&gt; · &lt;code&gt;cc_agentcatalog&lt;/code&gt; · &lt;code&gt;cc_userorgdimension&lt;/code&gt;" data-en="Dimension &amp;amp; Catalog Tables: Environment, Agent &amp;amp; User/Org">维度与目录三表结构：<code>cc_environmentregistry</code> · <code>cc_agentcatalog</code> · <code>cc_userorgdimension</code></span>
@@ -1401,12 +1670,12 @@ C_{\text{alloc}}(k, e, a, d) &amp;= C_{\text{official}}(e, a, d) \times \frac{W_
 
         <section id="cmr-implementation" class="section" data-reveal data-present-title-zh="官方 Copilot Managed Runtime 工程落地与发布实践" data-present-title-en="Official Copilot Managed Runtime Delivery &amp; Release Practice">
           <div class="section-head">
-            <p class="section-kicker">09 / Official Copilot Managed Runtime Delivery</p>
-            <h2 data-zh="9. 官方 Copilot Managed Runtime 工程落地与发布实践" data-en="9. Official Copilot Managed Runtime Delivery &amp; Release Practice">9. 官方 Copilot Managed Runtime 工程落地与发布实践</h2>
+            <p class="section-kicker">10 / Official Copilot Managed Runtime Delivery</p>
+            <h2 data-zh="10. 官方 Copilot Managed Runtime 工程落地与发布实践" data-en="10. Official Copilot Managed Runtime Delivery &amp; Release Practice">10. 官方 Copilot Managed Runtime 工程落地与发布实践</h2>
             <p data-zh="在 Target Env 宿主层，项目严格执行&lt;strong&gt;底座供给与前端发布双轨解耦&lt;/strong&gt;，全部资产遵循官方 &lt;strong&gt;Copilot Managed Runtime（CMR）&lt;/strong&gt; 规范，严禁退回传统 Dataverse HTML WebResource 或 Power Apps Code Apps [5][6]：" data-en="At the Target Env hosting layer, schema provisioning and routine app deployment stay strictly decoupled under the official &lt;strong&gt;Copilot Managed Runtime (CMR)&lt;/strong&gt; architecture—avoiding legacy Dataverse HTML WebResources and Power Apps Code Apps [5][6]:">在 Target Env 宿主层，项目严格执行<strong>底座供给与前端发布双轨解耦</strong>，全部资产遵循官方 <strong>Copilot Managed Runtime（CMR）</strong> 规范，严禁退回传统 Dataverse HTML WebResource 或 Power Apps Code Apps [5][6]：</p>
           </div>
 
-          <div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="官方 Copilot Managed Runtime 工程落地与发布实践：对比矩阵" data-step-title-en="Official Copilot Managed Runtime Delivery &amp; Release Practice: Comparison Matrix" data-present-title-zh="官方 Copilot Managed Runtime 工程落地与发布实践：对比矩阵" data-present-title-en="Official Copilot Managed Runtime Delivery &amp; Release Practice: Comparison Matrix" data-step-label="09 / Official Copilot Managed Runtime Delivery" data-step-label-en="09 / Official Copilot Managed Runtime Delivery" data-present-i18n-invariant="label"><table class="simple-table compare-table">
+          <div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="官方 Copilot Managed Runtime 工程落地与发布实践：对比矩阵" data-step-title-en="Official Copilot Managed Runtime Delivery &amp; Release Practice: Comparison Matrix" data-present-title-zh="官方 Copilot Managed Runtime 工程落地与发布实践：对比矩阵" data-present-title-en="Official Copilot Managed Runtime Delivery &amp; Release Practice: Comparison Matrix" data-step-label="10 / Official Copilot Managed Runtime Delivery" data-step-label-en="10 / Official Copilot Managed Runtime Delivery" data-present-i18n-invariant="label"><table class="simple-table compare-table">
 <thead>
 <tr>
 <th data-zh="工程层" data-en="Engineering Layer">工程层</th>
@@ -1441,12 +1710,12 @@ C_{\text{alloc}}(k, e, a, d) &amp;= C_{\text{official}}(e, a, d) \times \frac{W_
 
         <section id="audit-pitfalls" class="section" data-reveal data-present-title-zh="真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱" data-present-title-en="Live Tenant Audit: Six Pitfalls That Distort Credit Accounting">
           <div class="section-head">
-            <p class="section-kicker">10 / Production Audit Pitfalls</p>
-            <h2 data-zh="10. 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱" data-en="10. Live Tenant Audit: Six Pitfalls That Distort Credit Accounting">10. 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱</h2>
+            <p class="section-kicker">11 / Production Audit Pitfalls</p>
+            <h2 data-zh="11. 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱" data-en="11. Live Tenant Audit: Six Pitfalls That Distort Credit Accounting">11. 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱</h2>
             <p data-zh="以下 6 类问题是我们在真实多环境数据核对中逐一定位并已通过自动化单测锁定的典型缺陷，可供企业自建 Copilot FinOps 平台时直接对照规避：" data-en="The six defects below were identified during live multi-environment telemetry reconciliation and locked behind automated regression tests so enterprise FinOps teams can avoid them upfront:">以下 6 类问题是我们在真实多环境数据核对中逐一定位并已通过自动化单测锁定的典型缺陷，可供企业自建 Copilot FinOps 平台时直接对照规避：</p>
           </div>
 
-          <div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱：对比矩阵" data-step-title-en="Live Tenant Audit: Six Pitfalls That Distort Credit Accounting: Comparison Matrix" data-present-title-zh="真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱：对比矩阵" data-present-title-en="Live Tenant Audit: Six Pitfalls That Distort Credit Accounting: Comparison Matrix" data-step-label="10 / Production Audit Pitfalls" data-step-label-en="10 / Production Audit Pitfalls" data-present-i18n-invariant="label"><table class="simple-table compare-table">
+          <div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱：对比矩阵" data-step-title-en="Live Tenant Audit: Six Pitfalls That Distort Credit Accounting: Comparison Matrix" data-present-title-zh="真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱：对比矩阵" data-present-title-en="Live Tenant Audit: Six Pitfalls That Distort Credit Accounting: Comparison Matrix" data-step-label="11 / Production Audit Pitfalls" data-step-label-en="11 / Production Audit Pitfalls" data-present-i18n-invariant="label"><table class="simple-table compare-table">
 <thead>
 <tr>
 <th data-zh="陷阱类别" data-en="Pitfall">陷阱类别</th>
@@ -1498,8 +1767,8 @@ C_{\text{alloc}}(k, e, a, d) &amp;= C_{\text{official}}(e, a, d) \times \frac{W_
 
         <section id="references" class="section" data-reveal data-present-title-zh="参考资料与官方技术索引" data-present-title-en="References &amp; Official Documentation" data-density-exempt="references">
           <div class="section-head">
-            <p class="section-kicker">11 / References</p>
-            <h2 data-zh="11. 参考资料与官方技术索引" data-en="11. References &amp; Official Documentation">11. 参考资料与官方技术索引</h2>
+            <p class="section-kicker">12 / References</p>
+            <h2 data-zh="12. 参考资料与官方技术索引" data-en="12. References &amp; Official Documentation">12. 参考资料与官方技术索引</h2>
           </div>
 
           <ol class="bib-list">
