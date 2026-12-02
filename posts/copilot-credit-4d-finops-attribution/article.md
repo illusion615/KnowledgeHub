@@ -45,6 +45,16 @@ style:
 
 ### 数据流向与时效触发清单 || Data Freshness & Trigger Matrix
 
+下表列出五条核心数据链路的同步模式、实际延迟与触发机制，明确区分上游异步批处理入库与下游实时在线查库的边界 [2][4][5]： || The table below breaks down the sync mode, end-to-end latency, and trigger mechanism across all five data legs, separating upstream asynchronous batch ingestion from live interactive runtime queries [2][4][5]:
+
+| 数据链路 || Data Leg | 同步模式 || Sync Mode | 实际延迟 || Effective Latency | 当前触发方式与演进路径 || Trigger & Automation Path |
+| --- | --- | --- | --- |
+| **Track 1 官方总账入库** || **Track 1 Official Ledger** | 异步批处理 || Async Batch | T+1（按完整 UTC 日出账）[2] || T+1 (complete UTC day) [2] | 运维同步器 `sync_real_telemetry.py` 委派令牌跑批，或导入仓库 Power Automate 日定时流（`02:15 UTC`）|| `sync_real_telemetry.py` delegated batch or scheduled Power Automate daily flow (`02:15 UTC`) |
+| **Track 2 转录与 Graph 同步** || **Track 2 Transcripts & Graph** | 异步增量批处理 || Async Incremental | 会话结束后约 15–30 分钟落表，随批次刷新 [4] || ~15–30 min Dataverse lag, refreshed per batch [4] | 按严格 UTC 窗口全量 `@odata.nextLink` 翻页拉取并重组分片，可配置每小时增量流 || Closed-window `@odata.nextLink` paging + shard merge; supports hourly incremental flows |
+| **管理员手动补录 / 覆写** || **Admin CSV & Override Import** | 同步实时写入 || Sync Real-Time Write | 即时生效 || Immediate | 在工作台「分账与治理」页拖拽上传 PPAC 报表或财务成本中心覆写表，按自然键幂等入库 || Upload PPAC exports or cost-center overrides in the Governance tab for idempotent upsert |
+| **CMR 看板四维展示与平账** || **CMR 4D Live Analytics** | 实时在线查询 || Real-Time Live Query | 秒级实时 || Sub-second to seconds | 每次打开/切换周期/筛选时通过 `@microsoft/cmr-apps/data` SSO 连接器实时查 6 表并在前端即时计算 [5][6] || Live `@microsoft/cmr-apps/data` SSO queries on all 6 tables with instant in-browser slice reconciliation [5][6] |
+| **单通会话原始上下文审计** || **Raw Transcript Audit** | 按需实时回源 || On-Demand Real-Time | 秒级实时（零落盘）|| Instant (zero persistence) | 仅 FinOps Admin 在步骤抽屉点击时通过 `GetItemWithOrganization` 直读子环境原文，关闭即销毁 || FinOps Admin clicks recall in step drawer via `GetItemWithOrganization`; purged immediately on close |
+
 :::flow { title: "一次完整双轨同步与实时呈现的六步链路 || Six-Step Lifecycle from Cloud Telemetry to Live Chargeback" }
 1. **步骤 1（异步 T+1）：提交官方总账报表任务 || Step 1 (Async T+1): Submit Official Licensing Report Jobs** — 同步器以管理员委派 OAuth 令牌调用 `POST /copilotstudio/licensing/reports/{BillingDetailsPerEnvironment,FeatureDetailsPerResource}?api-version=2024-10-01`，收到 `202 Accepted` 后轮询至 `Succeeded` 并解压 Gzip CSV [2]。 || Using delegated admin OAuth, the collector posts both daily reports to the `2024-10-01` Licensing Reports API, polls `Location` until `Succeeded`, and inflates the Gzip CSVs [2].
 2. **步骤 2（异步）：补齐环境元数据与幂等写入 Track 1 三表 || Step 2 (Async): Enrich Env Metadata & Upsert Track 1 Tables** — 联查 `environmentmanagement/environments`、`licensing/billingPolicies` 及子环境 `bots` 表，通过 Alternate Key 幂等 `PATCH` 写入 `cc_environmentregistry`、`cc_agentcatalog` 与 `cc_officialcreditledger` [2][5]。 || Cross-reference environment management, billing policies, and child `bots` metadata, then upserting via Alternate Keys into `cc_environmentregistry`, `cc_agentcatalog`, and `cc_officialcreditledger` [2][5].

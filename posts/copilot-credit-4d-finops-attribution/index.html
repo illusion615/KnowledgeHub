@@ -341,7 +341,49 @@
                 <span data-zh="数据流向与时效触发清单" data-en="Data Freshness &amp;amp; Trigger Matrix">数据流向与时效触发清单</span>
               </button>
               <div class="subsection-content">
-                
+                <p data-zh="下表列出五条核心数据链路的同步模式、实际延迟与触发机制，明确区分上游异步批处理入库与下游实时在线查库的边界 [2][4][5]：" data-en="The table below breaks down the sync mode, end-to-end latency, and trigger mechanism across all five data legs, separating upstream asynchronous batch ingestion from live interactive runtime queries [2][4][5]:">下表列出五条核心数据链路的同步模式、实际延迟与触发机制，明确区分上游异步批处理入库与下游实时在线查库的边界 [2][4][5]：</p>
+<div class="compare-table-wrap"><table class="simple-table compare-table">
+<thead>
+<tr>
+<th data-zh="数据链路" data-en="Data Leg">数据链路</th>
+<th data-zh="同步模式" data-en="Sync Mode">同步模式</th>
+<th data-zh="实际延迟" data-en="Effective Latency">实际延迟</th>
+<th data-zh="当前触发方式与演进路径" data-en="Trigger &amp;amp; Automation Path">当前触发方式与演进路径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-zh="&lt;strong&gt;Track 1 官方总账入库&lt;/strong&gt;" data-en="&lt;strong&gt;Track 1 Official Ledger&lt;/strong&gt;"><strong>Track 1 官方总账入库</strong></td>
+<td data-zh="异步批处理" data-en="Async Batch">异步批处理</td>
+<td data-zh="T+1（按完整 UTC 日出账）[2]" data-en="T+1 (complete UTC day) [2]">T+1（按完整 UTC 日出账）[2]</td>
+<td data-zh="运维同步器 &lt;code&gt;sync_real_telemetry.py&lt;/code&gt; 委派令牌跑批，或导入仓库 Power Automate 日定时流（&lt;code&gt;02:15 UTC&lt;/code&gt;）" data-en="&lt;code&gt;sync_real_telemetry.py&lt;/code&gt; delegated batch or scheduled Power Automate daily flow (&lt;code&gt;02:15 UTC&lt;/code&gt;)">运维同步器 <code>sync_real_telemetry.py</code> 委派令牌跑批，或导入仓库 Power Automate 日定时流（<code>02:15 UTC</code>）</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;Track 2 转录与 Graph 同步&lt;/strong&gt;" data-en="&lt;strong&gt;Track 2 Transcripts &amp;amp; Graph&lt;/strong&gt;"><strong>Track 2 转录与 Graph 同步</strong></td>
+<td data-zh="异步增量批处理" data-en="Async Incremental">异步增量批处理</td>
+<td data-zh="会话结束后约 15–30 分钟落表，随批次刷新 [4]" data-en="~15–30 min Dataverse lag, refreshed per batch [4]">会话结束后约 15–30 分钟落表，随批次刷新 [4]</td>
+<td data-zh="按严格 UTC 窗口全量 &lt;code&gt;@odata.nextLink&lt;/code&gt; 翻页拉取并重组分片，可配置每小时增量流" data-en="Closed-window &lt;code&gt;@odata.nextLink&lt;/code&gt; paging + shard merge; supports hourly incremental flows">按严格 UTC 窗口全量 <code>@odata.nextLink</code> 翻页拉取并重组分片，可配置每小时增量流</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;管理员手动补录 / 覆写&lt;/strong&gt;" data-en="&lt;strong&gt;Admin CSV &amp;amp; Override Import&lt;/strong&gt;"><strong>管理员手动补录 / 覆写</strong></td>
+<td data-zh="同步实时写入" data-en="Sync Real-Time Write">同步实时写入</td>
+<td data-zh="即时生效" data-en="Immediate">即时生效</td>
+<td data-zh="在工作台「分账与治理」页拖拽上传 PPAC 报表或财务成本中心覆写表，按自然键幂等入库" data-en="Upload PPAC exports or cost-center overrides in the Governance tab for idempotent upsert">在工作台「分账与治理」页拖拽上传 PPAC 报表或财务成本中心覆写表，按自然键幂等入库</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;CMR 看板四维展示与平账&lt;/strong&gt;" data-en="&lt;strong&gt;CMR 4D Live Analytics&lt;/strong&gt;"><strong>CMR 看板四维展示与平账</strong></td>
+<td data-zh="实时在线查询" data-en="Real-Time Live Query">实时在线查询</td>
+<td data-zh="秒级实时" data-en="Sub-second to seconds">秒级实时</td>
+<td data-zh="每次打开/切换周期/筛选时通过 &lt;code&gt;@microsoft/cmr-apps/data&lt;/code&gt; SSO 连接器实时查 6 表并在前端即时计算 [5][6]" data-en="Live &lt;code&gt;@microsoft/cmr-apps/data&lt;/code&gt; SSO queries on all 6 tables with instant in-browser slice reconciliation [5][6]">每次打开/切换周期/筛选时通过 <code>@microsoft/cmr-apps/data</code> SSO 连接器实时查 6 表并在前端即时计算 [5][6]</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;单通会话原始上下文审计&lt;/strong&gt;" data-en="&lt;strong&gt;Raw Transcript Audit&lt;/strong&gt;"><strong>单通会话原始上下文审计</strong></td>
+<td data-zh="按需实时回源" data-en="On-Demand Real-Time">按需实时回源</td>
+<td data-zh="秒级实时（零落盘）" data-en="Instant (zero persistence)">秒级实时（零落盘）</td>
+<td data-zh="仅 FinOps Admin 在步骤抽屉点击时通过 &lt;code&gt;GetItemWithOrganization&lt;/code&gt; 直读子环境原文，关闭即销毁" data-en="FinOps Admin clicks recall in step drawer via &lt;code&gt;GetItemWithOrganization&lt;/code&gt;; purged immediately on close">仅 FinOps Admin 在步骤抽屉点击时通过 <code>GetItemWithOrganization</code> 直读子环境原文，关闭即销毁</td>
+</tr>
+</tbody>
+</table></div>
               </div>
             </article>
           </div>
