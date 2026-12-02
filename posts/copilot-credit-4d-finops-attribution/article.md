@@ -413,8 +413,17 @@ Content-Type: application/json
 
 无论通过 **D2E（`@microsoft/agents-copilotstudio-client`）** 还是 **DirectLine** 调用托管 Agent，实时响应流均**不返回官方 Credit 扣费值或 Token 用量**；官方文档亦证实 Copilot Studio **Preview** 中的实时额度数字本质上是基于运行时模型、工具与编排信号的近实时估算，权威计费仍异步结算于 Monitor（数小时）与 PPAC（T+1）[11]。不过，**D2E `executeStreaming`** 会实时吐出 `ThinkingTrace`、`ToolCallTrace:Started/Completed`、`HookCallTrace` 与 `message`，足以在外部 BFF/前端复刻 Preview 级实时估算（DirectLine 则会剥离内部思考与工具轨迹，仅适合粗估）。 || Neither **D2E (`@microsoft/agents-copilotstudio-client`)** nor **DirectLine** emits authoritative per-turn credits or token counts in live activity streams. Official documentation confirms that Copilot Studio's own **Preview** credit badge is a near-real-time runtime approximation settled hours later in Monitor and T+1 in PPAC [11]. Because **D2E `executeStreaming`** exposes live `ThinkingTrace`, `ToolCallTrace:Started/Completed`, `HookCallTrace`, and `message` events (whereas DirectLine strips internal traces), external gateways can replicate a Preview-grade estimator:
 
-- **统一运行时估算模型 M2（零正文落盘）**：对 Copilot Harness / 推理型 Agent，按双语字符代理估算可见 Token（中文 `chars / 1.5`，拉丁字符 `chars / 4.0`），并组合工具动作、输入/输出 Token 负载与多轮思考循环基座：$\hat{C}_{\text{M2}} = 5\cdot N_{\text{tool}} + 0.13\cdot N_{\text{flow/hook}} + (1.5\cdot T_{\text{in,new}} + 4.5\cdot T_{\text{out}})/1000 + 3.0\cdot N_{\text{loops}} + 2.0\cdot N_{\text{turns}}$；Standard Harness 无轨迹时回退官方 `5:2:1` 计次模型 M1。 || **Unified Runtime Estimator M2 (zero raw-text storage)**: For Copilot Harness / reasoning agents, approximate bilingual tokens (`CJK / 1.5`, `ASCII / 4.0`) and compute $\hat{C}_{\text{M2}} = 5\cdot N_{\text{tool}} + 0.13\cdot N_{\text{flow/hook}} + (1.5\cdot T_{\text{in,new}} + 4.5\cdot T_{\text{out}})/1000 + 3.0\cdot N_{\text{loops}} + 2.0\cdot N_{\text{turns}}$; Standard Harness falls back to rate-card M1.
-- **渠道隔离的因果收缩自校准 M3**：按 **`(AgentId, ChannelVisibility)`** 严格区分全轨迹渠道（D2E / Preview / M365）与剥离轨迹渠道（DirectLine），仅用当日之前的历史实账计算收缩系数 $\tilde{\alpha}_{a,v}(t) = \operatorname{clip}\!\big((\sum_{\tau < t} C_{\text{off}} + 60)/(\sum_{\tau < t} \hat{C}_{\text{M2}} + 60),\, 0.35,\, 8.0\big)$，严禁把 DirectLine 偏高系数混入全轨迹渠道。 || **Channel-Scoped Causal Shrinkage M3**: Compute $\tilde{\alpha}_{a,v}(t) = \operatorname{clip}\!\big((\sum_{\tau < t} C_{\text{off}} + 60)/(\sum_{\tau < t} \hat{C}_{\text{M2}} + 60),\, 0.35,\, 8.0\big)$ strictly from prior days within matching `(AgentId, ChannelVisibility)` so trace-stripped DirectLine ratios never corrupt full-trace D2E estimates.
+- **统一运行时估算模型 M2（零正文落盘）**：对 Copilot Harness / 推理型 Agent，按双语字符代理估算可见 Token（中文 `chars / 1.5`，拉丁字符 `chars / 4.0`），并组合工具动作、输入/输出 Token 负载与多轮思考循环基座；Standard Harness 无轨迹时回退官方 `5:2:1` 计次模型 M1。 || **Unified Runtime Estimator M2 (zero raw-text storage)**: For Copilot Harness / reasoning agents, approximate bilingual tokens (`CJK / 1.5`, `ASCII / 4.0`) and combine tool actions, input/output token load, and reasoning-loop context overhead; Standard Harness falls back to rate-card M1.
+- **渠道隔离的因果收缩自校准 M3**：按 **`(AgentId, ChannelVisibility)`** 严格区分全轨迹渠道（D2E / Preview / M365）与剥离轨迹渠道（DirectLine），仅用当日之前的历史实账计算收缩系数，严禁把 DirectLine 偏高系数混入全轨迹渠道。 || **Channel-Scoped Causal Shrinkage M3**: Strictly separate full-trace channels (D2E / Preview / M365) from trace-stripped DirectLine, computing the shrinkage multiplier solely from prior-day official ledgers within matching `(AgentId, ChannelVisibility)`.
+
+$$
+\begin{aligned}
+\hat{C}_{\text{M1}} &= \max\!\left(N_{\text{turns}},\; 1\cdot N_{\text{classic}} + 2\cdot N_{\text{gen}} + 5\cdot N_{\text{tool}} + 10\cdot N_{\text{graph}} + 0.13\cdot N_{\text{flow/hook}}\right) \\
+\hat{C}_{\text{M2}} &= 5\cdot N_{\text{tool}} + 0.13\cdot N_{\text{flow/hook}} + \frac{1.5\cdot T_{\text{in,new}} + 4.5\cdot T_{\text{out}}}{1000} + 3.0\cdot N_{\text{loops}} + 2.0\cdot N_{\text{turns}} \\
+\tilde{\alpha}_{a,v}(t) &= \operatorname{clip}\!\left(\frac{\sum_{\tau < t} C_{\text{official}}(a,v,\tau) + 60}{\sum_{\tau < t} \hat{C}_{\text{M2}}(a,v,\tau) + 60},\; 0.35,\; 8.0\right) \\
+\hat{C}_{\text{M3}}(t) &= \hat{C}_{\text{M2}}(t)\cdot \tilde{\alpha}_{a,v}(t)
+\end{aligned}
+$$
 
 我们在真实多环境租户的 **79 个完整配对切片（349 通真实会话、7 个可访问环境、零抽样、严格因果无数据泄露）** 上执行了样本外回测验证： || Out-of-sample causal backtesting across **79 complete paired slices (349 real sessions across 7 accessible environments, zero sampling)** yields the following error profile:
 
@@ -470,7 +479,11 @@ export function estimateD2ETurnCredits(
 在财务分账场景中，最致命的错误是用全局系数 `全租户官方总额 / 全租户微观总额` 直接放大个人消耗（在本租户实测中会触发 38.35× 失真，把无关环境的 Flow 账单全摊给少数交互员工）。本系统在核心引擎中强制按 `(Environment, Agent, Date)` 最小原子切片执行对账： || The single most dangerous FinOps bug is scaling users by a tenant-wide ratio (`Total Official / Total Micro`), which in our live tenant inflated individual users by 38.35x with unrelated Flow bills. Our reconciler enforces strict per-`(Environment, Agent, Date)` slice accounting:
 
 $$
-\Delta(e, a, d) = C_{\text{official}}(e, a, d) - \sum_{k} W_k(e, a, d)
+\begin{aligned}
+\Delta(e, a, d) &= C_{\text{official}}(e, a, d) - \sum_{k} W_k(e, a, d) \\
+C_{\text{alloc}}(k, e, a, d) &= C_{\text{official}}(e, a, d) \times \frac{W_k(e, a, d)}{\sum_{j} W_j(e, a, d)} \\
+\sum_{k} C_{\text{alloc}}(k, e, a, d) &= C_{\text{official}}(e, a, d)
+\end{aligned}
 $$
 
 :::comparison { title: "两种企业级对账口径：财务强平账 (Mode A) vs 运维审计池 (Mode B) || Two Reconciliation Modes: Financial Hard-Close (Mode A) vs. Audit Pool (Mode B)" }
