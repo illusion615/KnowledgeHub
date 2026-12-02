@@ -84,7 +84,7 @@ import csv, gzip, io, json, time
 from urllib import request as urlrequest
 
 PP_API = "https://api.powerplatform.com"
-HOST_DV = "https://<host-org>.crm.dynamics.com/api/data/v9.2"
+HOST_DV = "https://<target-env>.crm.dynamics.com/api/data/v9.2"
 
 def fetch_env_billing_csv(pp_token: str, start_date: str, end_date: str) -> list[dict]:
     # 1. Submit async T+1 daily report job (202 Accepted)
@@ -361,18 +361,81 @@ $$
 
 此外，分账策略表 `cc_chargebackpolicy` 支持按生效日期区间动态解析三级优先级：**① `AgentSpecific`（含权重之和强校验为 `1.0 ± 0.0001` 的 `FixedRatioSplit` 跨部门固定拆账）➔ ② `EnvironmentDefault` ➔ ③ `TenantGlobal`**，最终导出包含 16 个标准财务字段的月度结算 CSV。 || Chargeback policies in `cc_chargebackpolicy` resolve across three effective-dated priority tiers—**1. `AgentSpecific` (including `FixedRatioSplit` validated to sum to `1.0 ± 0.0001`), 2. `EnvironmentDefault`, and 3. `TenantGlobal`**—exporting a reconciled 16-column monthly settlement CSV.
 
-## #cmr-implementation 08 / Dataverse Hub & Copilot Managed Runtime :: 中心 Dataverse 六表底座与官方 CMR 工程落地 || Six-Table Dataverse Hub & Official Copilot Managed Runtime Delivery
+## #dataverse-schema 08 / Dataverse 6-Table Schema & ER Model :: 持久化 Credit 账目的 6 张 Dataverse 表结构与 ER 模型 || Six-Table Dataverse Schema & ER Model for Credit Persistence
 
-在 Power Platform 宿主层，项目严格执行**底座供给与前端发布双轨解耦**，全部资产遵循官方 **Copilot Managed Runtime（CMR）** 规范，严禁退回传统 Dataverse HTML WebResource 或 Power Apps Code Apps [5][6]： || At the hosting layer, schema provisioning and routine app deployment stay strictly decoupled under the official **Copilot Managed Runtime (CMR)** architecture—avoiding legacy Dataverse HTML WebResources and Power Apps Code Apps [5][6]:
+为将上游 T+1 官方账单、子环境转录摘要、组织维度与分账策略持久化在 Target Env Dataverse 中，建议采用单一 Power Platform Solution（`CopilotCreditAnalysisDashboard`，专属 Publisher 前缀 `cc_`，选项集前缀 `86420`）集中托管以下 **6 张核心表、6 个业务自然键（Alternate Key）与 8 条 1:N 关系**。全部额度字段统一使用 `Decimal(18,4)` 定点数精度，且中心库默认零对话正文存储 [4][5]。 || To persist T+1 official ledgers, child transcript summaries, user/org mappings, and chargeback policies inside Target Env Dataverse, consolidate all **6 tables, 6 Alternate Keys, and 8 one-to-many relationships** under a single Power Platform Solution (`CopilotCreditAnalysisDashboard`, publisher prefix `cc_`, option prefix `86420`). Every credit column uses fixed-point `Decimal(18,4)` precision, and the central hub stores zero raw chat text [4][5].
+
+:::figure { src: "./media/dataverse-6table-er.figure.json", title: "Copilot Credit 中心 Dataverse 六表实体关系图（ER 模型 · 8 条 1:N 关系）|| Copilot Credit Central Dataverse 6-Table Entity-Relationship (ER) Model (8 One-to-Many Links)" }
+图 6：中心 Dataverse 6 张 `cc_*` 表的三层星型/雪花实体关系图（ER 模型）。顶层为无上游依赖的环境与用户主数据表，中层为挂靠环境的资源目录表，底层为双轨计费事实表与三级分账策略表。 || Figure 6: Three-tier Entity-Relationship (ER) diagram of the six central `cc_*` Dataverse tables—root environment and user/org dimensions at the top, resource catalog in the middle, and dual-track billing facts plus chargeback policies at the bottom.
+:::
+
+| 逻辑表名 || Logical Name | EntitySetName | 业务自然键 (Alternate Key) || Alternate Key | 字段数 || Columns | 角色与关联外键 || Role & Foreign Keys |
+| --- | --- | --- | --- | --- |
+| `cc_environmentregistry` | `cc_environmentregistries` | `AK_EnvId` (`cc_environment_id`) | 13 | 顶层环境主表：真实配额、计费模式、双轨同步水位线 || Root env dimension: real quota, billing mode & dual-track watermarks |
+| `cc_userorgdimension` | `cc_userorgdimensions` | `AK_SubjectKey` (`cc_subject_key`) | 11 | 顶层用户组织表：实名 Entra 员工、M365 USL、人工覆写及 `AUTO_`/`ANON_` 桶 || Root user/org dimension: Entra users, M365 USL, overrides & `AUTO_`/`ANON_` buckets |
+| `cc_agentcatalog` | `cc_agentcatalogs` | `AK_EnvBot` (`cc_env_bot_key`) | 11 | 资源目录表：FK `cc_environment_id`；统一纳管 Agent / Flow / AI Tools || Resource catalog: FK `cc_environment_id`; covers Agents, Flows & AI Tools |
+| `cc_officialcreditledger` | `cc_officialcreditledgers` | `AK_LedgerKey` (`cc_ledger_natural_key`) | 14 | Track 1 权威日账单事实表：FK `cc_environment_id`、`cc_agent_id?` || Track 1 official daily ledger: FKs `cc_environment_id`, `cc_agent_id?` |
+| `cc_conversationcostfact` | `cc_conversationcostfacts` | `AK_SessionKey` (`cc_session_natural_key`) | 25 | Track 2 合并会话计费事实表：FK `Env`、`Agent`、`UserOrg`；零正文摘要 || Track 2 merged session fact: FKs `Env`, `Agent`, `UserOrg`; zero raw text |
+| `cc_chargebackpolicy` | `cc_chargebackpolicies` | `AK_PolicyCode` (`cc_policy_code`) | 13 | 三级分账策略表：FK `cc_environment_id?`、`cc_agent_id?`；单价与固定拆账 || 3-tier policy table: FKs `cc_environment_id?`, `cc_agent_id?`; rates & splits |
+
+### 维度与目录三表结构：`cc_environmentregistry` · `cc_agentcatalog` · `cc_userorgdimension` || Dimension & Catalog Tables: Environment, Agent & User/Org
+
+维护纳管环境配额与双轨水位（13 列）、跨环境资源目录与真实认证模式（11 列），以及交互式员工 Entra 组织与系统虚拟桶（11 列）： || Persists managed environment quotas and watermarks (13 cols), cross-environment resource catalog and auth modes (11 cols), and interactive Entra user/org mappings plus system virtual buckets (11 cols):
+
+| 所属表与字段名 || Table & Column | 数据类型 || Data Type | 必填 / 索引 || Required / Key | 业务语义 || Semantics |
+| --- | --- | --- | --- |
+| `cc_environmentregistry` · `cc_environmentregistryid` | `Uniqueidentifier` | 必填 · Primary Key || Required · PK | 环境注册表系统主键 || Environment registry primary GUID |
+| `cc_environmentregistry` · `cc_environment_id` | `String(64)` | 必填 · `AK_EnvId` || Required · AK | Power Platform 环境 GUID（幂等自然键）|| Power Platform environment GUID |
+| `cc_environmentregistry` · `cc_environment_name` / `cc_org_url` | `String(200)` / `String(255)` | 必填 · Primary Name / Url || Required | 环境显示名与子环境地址 `https://<sub-env>.crm.dynamics.com` || Display name & child Dataverse URL |
+| `cc_environmentregistry` · `cc_env_type` / `cc_billing_mode` | 2 × `Choice` | 必填 (`864200000–12`) || Required | `Production/Sandbox/Developer/Teams`；`PrepaidCapacity/PayAsYouGo/HybridOverflow` |
+| `cc_environmentregistry` · `cc_allocated_packs` / `cc_monthly_quota_credits` | `Integer` / `Decimal(18,4)` | 必填 || Required | 整包数（`alloc // 25000`）与真实月度配额（共享池/PAYG 为 `0`）|| Whole capacity packs & real quota (`0` = unbounded) |
+| `cc_environmentregistry` · `cc_azure_subscription_id` / `cc_alert_threshold_pct` / `cc_is_active` | `String(64)` / `Decimal(5,2)` / `Boolean` | 可选 / 必填 (`80.00`) / 必填 || Opt / Req / Req | PAYG 订阅 GUID、配额预警阈值比例与采集开关 || PAYG Azure subscription, alert threshold & active toggle |
+| `cc_environmentregistry` · `cc_transcript_watermark_utc` / `cc_ledger_watermark_date` | `DateTime` / `DateOnly` | 可选 · 水位索引 || Optional · Index | Track 2 转录与 Track 1 官方总账单调递增高水位线 || Monotonic Track 2 & Track 1 high-watermarks |
+| `cc_agentcatalog` · `cc_agentcatalogid` / `cc_env_bot_key` | `Uniqueidentifier` / `String(140)` | 必填 · PK / `AK_EnvBot` || Required · PK / AK | 主键与复合自然键 `{EnvironmentId}_{BotOrResourceId}` || Primary GUID & composite key |
+| `cc_agentcatalog` · `cc_bot_id` / `cc_schema_name` / `cc_display_name` | `String(64/128/200)` | 必填 · Primary Name || Required | 原生 `botid` / `ResourceID`、架构名与看板显示名称 || Native ID, schema name & display name |
+| `cc_agentcatalog` · `cc_environment_id` | `Lookup(cc_environmentregistry)` | 必填 · `Restrict` || Required · FK | 所属环境外键 || Owning environment lookup |
+| `cc_agentcatalog` · `cc_auth_mode` / `cc_orchestration_mode` / `cc_sharing_scope` | 3 × `Choice` | 必填 (`864200040–61`) || Required | 真实 `authenticationmode`、编排模式与共享范围 || Auth mode, orchestration mode & sharing scope |
+| `cc_agentcatalog` · `cc_owner_cost_center` / `cc_transcript_enabled` | `String(64)` / `Boolean` | 必填 · 分账索引 || Required · Index | 无转录回退承接成本中心（缺省 `UNMAPPED`）与转录健康态 || Fallback owner cost center & transcript health |
+| `cc_userorgdimension` · `cc_userorgdimensionid` / `cc_subject_key` | `Uniqueidentifier` / `String(100)` | 必填 · PK / `AK_SubjectKey` || Required · PK / AK | 实名 `aadObjectId` 或系统桶 `AUTO_{BotId}` / `ANON_{BotId}` || `aadObjectId`, `AUTO_{BotId}`, or `ANON_{BotId}` |
+| `cc_userorgdimension` · `cc_subject_type` / `cc_upn_masked` / `cc_display_name` | `Choice` / `String(128)` / `String(128)` | 必填 / 可选 / 必填 || Req / Opt / Req | `AuthenticatedUser` / 匿名桶 / 自主桶、脱敏 UPN（`emp***@contoso.com`）与显示名 || Subject type, masked UPN & display name |
+| `cc_userorgdimension` · `cc_dept_level1` / `cc_dept_level2` / `cc_cost_center_code` | `String(128/128/64)` | L1 必填 / L2 可选 / 必填 || Req / Opt / Req | Graph 组织层级与成本中心（缺省如实标 `UNMAPPED`）|| Graph org hierarchy & cost center (`UNMAPPED` if empty) |
+| `cc_userorgdimension` · `cc_has_m365_copilot_usl` / `cc_manual_override` / `cc_last_synced_utc` | 2 × `Boolean` / `DateTime` | 必填 · 豁免/水位索引 || Required · Index | M365 Copilot 许可状态、财务覆写锁定标记与最近同步时间 || M365 USL status, finance lock flag & sync timestamp |
+
+### 事实与策略三表结构：`cc_officialcreditledger` · `cc_conversationcostfact` · `cc_chargebackpolicy` || Fact & Policy Tables: Official Ledger, Session Fact & Chargeback Policy
+
+承载 Track 1 官方日账单（14 列）、Track 2 合并会话计费事实（25 列，零原文存储）及三级生效期分账策略（13 列）： || Stores Track 1 official daily ledgers (14 cols), Track 2 merged session facts (25 cols, zero raw text), and effective-dated 3-tier chargeback policies (13 cols):
+
+| 所属表与字段名 || Table & Column | 数据类型 || Data Type | 必填 / 索引 || Required / Key | 业务语义 || Semantics |
+| --- | --- | --- | --- |
+| `cc_officialcreditledger` · `cc_officialcreditledgerid` / `cc_ledger_natural_key` | `Uniqueidentifier` / `String(256)` | 必填 · PK / `AK_LedgerKey` || Required · PK / AK | 6 元组自然键 `{Date}_{Env}_{Bot}_{Feature}_{Channel}_{Model}` || 6-tuple natural key for idempotent upserts |
+| `cc_officialcreditledger` · `cc_billing_date_utc` / `cc_environment_id` / `cc_agent_id` | `DateOnly` / 2 × `Lookup` | 必填 / 必填 / 可选 || Req / Req / Opt | UTC 账单日、所属环境（`Restrict`）与关联资源（`RemoveLink`）|| UTC date, environment FK & optional agent FK |
+| `cc_officialcreditledger` · `cc_feature_code` / `cc_channel_code` / `cc_llm_model_name` | `Choice` / `String(64)` / `String(100)` | 必填 / 必填 / 可选 || Req / Req / Opt | 8 类官方特性编码、渠道标识与底层 LLM 模型 || Official feature code, channel & LLM model |
+| `cc_officialcreditledger` · `cc_billed_credits` / `cc_non_billed_credits` | 2 × `Decimal(18,4)` | 必填 || Required | 官方实扣 `BilledCredits` 与免计费 `NonBilledCredits` || Official Billed & NonBilled credits |
+| `cc_officialcreditledger` · `cc_capacity_pack_consumed` / `cc_paygo_consumed_qty` / `cc_paygo_currency_amount` / `cc_source_channel` | 3 × `Decimal(18,4)` / `Choice` | 可选 / 可选 / 可选 / 必填 || 3 Opt / Req | 容量包实扣、PAYG 超额、实际发票金额（未接入留空）与入库来源 || Prepaid share, PAYG qty, invoice amt & source |
+| `cc_conversationcostfact` · `cc_conversationcostfactid` / `cc_session_natural_key` / `cc_conversation_id` | `Uniqueidentifier` / `String(200/128)` | 必填 · PK / `AK_SessionKey` || Required · PK / AK | 会话分片合并自然键与原生 Bot Framework ConversationId || Merged session key & native conversation ID |
+| `cc_conversationcostfact` · `cc_primary_transcript_id` / `cc_merged_batch_count` | `String(64)` / `Integer` | 必填 || Required | 首片转录 GUID（供管理员按需回源）与合并的 >1 MB 分片总数 || Primary transcript GUID & merged shard count |
+| `cc_conversationcostfact` · `cc_environment_id` / `cc_agent_id` / `cc_user_org_id` | 3 × `Lookup` | 必填 · 四维复合索引 || Required · 3 FKs | 强约束（`Restrict`）关联环境、智能体与调用用户/虚拟桶 || Strict FKs to Environment, Agent & User/Org |
+| `cc_conversationcostfact` · `cc_session_date_utc` / `cc_start_time_utc` / `cc_end_time_utc` / `cc_channel_id` | `DateOnly` / 2 × `DateTime` / `String(64)` | 必填 || Required | 对齐账单日的 UTC 日期、会话起止时间与渠道标识 || UTC billing date, session bounds & channel |
+| `cc_conversationcostfact` · `cc_is_design_mode` / `cc_is_autonomous` / `cc_m365_exempt_applied` | 3 × `Boolean` | 必填 || Required | 画布调试隔离、后台自主触发与 M365 五条件豁免生效标记 || Design-mode, autonomous & M365 exemption flags |
+| `cc_conversationcostfact` · `cc_cnt_classic_answers` / `cc_cnt_gen_answers` / `cc_cnt_agent_actions` / `cc_cnt_tenant_graph` / `cc_cnt_flow_actions` / `cc_billed_reasoning_tokens` | 6 × `Integer` | 必填 (默认 `0`) || Required | 6 类微观计费步数与计费推理 Token 计数器 || Six micro billing step & reasoning token counters |
+| `cc_conversationcostfact` · `cc_raw_gross_credits` / `cc_est_billed_credits` / `cc_est_exempt_credits` / `cc_step_breakdown_json` | 3 × `Decimal(18,4)` / `MultilineText(8000)` | 必填 / 可选 || 3 Req / Opt | 毛消耗、切片权重应计费额、豁免额与脱敏步骤摘要 JSON（零原文）|| Gross, est. billed, exempt & sanitized step JSON |
+| `cc_chargebackpolicy` · `cc_chargebackpolicyid` / `cc_policy_code` / `cc_scope_type` | `Uniqueidentifier` / `String(64)` / `Choice` | 必填 · PK / `AK_PolicyCode` || Required · PK / AK | 策略编码与三级优先级：`AgentSpecific` > `EnvironmentDefault` > `TenantGlobal` || Policy code & 3-tier scope precedence |
+| `cc_chargebackpolicy` · `cc_environment_id` / `cc_agent_id` | 2 × `Lookup` | 可选 (`RemoveLink`) || Optional · 2 FKs | 作用域为环境或智能体级时绑定的外键 || Optional environment or agent scope lookups |
+| `cc_chargebackpolicy` · `cc_reconciliation_mode` / `cc_allocation_method` / `cc_fixed_split_json` / `cc_include_m365_exempt` | 2 × `Choice` / `MultilineText(4000)` / `Boolean` | 必填 / 必填 / 可选 / 必填 || Req / Req / Opt / Req | 口径 A/B、部门归因方式、固定拆账 JSON（权重和 `=1.0`）与 Showback 开关 || Mode A/B, allocation method, split JSON & Showback |
+| `cc_chargebackpolicy` · `cc_unit_price_per_credit` / `cc_currency_code` / `cc_effective_from` / `cc_effective_to` | `Decimal(10,4)` / `String(8)` / 2 × `DateOnly` | 必填 / 必填 / 必填 / 可选 || 3 Req / Opt | 参考单价、ISO 4217 币种与版本化生效区间（不篡改历史月结）|| Reference unit rate, currency & effective dates |
+
+## #cmr-implementation 09 / Official Copilot Managed Runtime Delivery :: 官方 Copilot Managed Runtime 工程落地与发布实践 || Official Copilot Managed Runtime Delivery & Release Practice
+
+在 Target Env 宿主层，项目严格执行**底座供给与前端发布双轨解耦**，全部资产遵循官方 **Copilot Managed Runtime（CMR）** 规范，严禁退回传统 Dataverse HTML WebResource 或 Power Apps Code Apps [5][6]： || At the Target Env hosting layer, schema provisioning and routine app deployment stay strictly decoupled under the official **Copilot Managed Runtime (CMR)** architecture—avoiding legacy Dataverse HTML WebResources and Power Apps Code Apps [5][6]:
 
 | 工程层 || Engineering Layer | 规范实现 || Canonical Implementation | 核心治理边界 || Key Governance Guardrails |
 | --- | --- | --- |
 | **Dataverse 六表底座** || **6-Table Dataverse Hub** | 单一 Solution `CopilotCreditAnalysisDashboard`（Publisher `CopilotCreditFinOps`，前缀 `cc_`，选项集 `86420`），含 6 张业务表、6 个 Active Alternate Keys 与 8 条 1:N 关系 | 仅首次初始化或 Schema 演进时按需执行幂等供给，绝不调用 `pac admin create` 新建环境，也不在日常前端发版时重跑建表 |
 | **CMR 运行时与连接器** || **CMR Runtime & Connectors** | 接入 `@microsoft/cmr-cli`（`ms`）、`@microsoft/cmr-apps`（`/app`, `/auth`, `/data`）与 `@microsoft/cmr-apps-vite-plugin`；通过 `ms app add data-source --connector shared_commondataserviceforapps --as table --use-sso` 生成 6 表强类型 Service [5][6] | 全量数据读写自动受 Entra ID、Conditional Access、DLP 与 ACP 治理；`ms.config.json` 与 `generated/` 仅由 `ms` CLI 维护 |
-| **防静默截断与真实 RBAC** || **Pagination & Live RBAC** | 所有 6 张表查询携带精准 `$select`、`\$top=500` 及 500 页超限显式报错；托管态实时联查 `systemusers` + `systemuserroles_association` 判定 `CC - FinOps Admin` / `System Administrator` vs `CC - Department Viewer` | 杜绝分页静默截断导致账单偏少；角色查询异常时 fail-closed 降级为只读部门视图，阻止普通查看者读取原始对话上下文 |
+| **防静默截断与真实 RBAC** || **Pagination & Live RBAC** | 所有 6 张表查询携带精准 `$select`、`$top=500` 及 500 页超限显式报错；托管态实时联查 `systemusers` + `systemuserroles_association` 判定 `CC - FinOps Admin` / `System Administrator` vs `CC - Department Viewer` | 杜绝分页静默截断导致账单偏少；角色查询异常时 fail-closed 降级为只读部门视图，阻止普通查看者读取原始对话上下文 |
 | **可靠发布流水线** || **Reliable CMR Release Flow** | 日常发版执行单测与构建 ➔ 推送干净单父线性提交（规避平台托管 Git 对多父无关历史合并触发 `RepositorySize` Hook 超时）➔ `ms app deploy --commit <sha>` ➔ 线上只读冒烟探活 [6] | Live URL 永久固定，构建失败不影响现网版本；企业团队演进至生产级 CI/CD 时可切换 GitHub Enterprise Cloud 或启用外部产物部署配合 GitHub Actions [6][8] |
 
-## #audit-pitfalls 09 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
+## #audit-pitfalls 10 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
 
 以下 6 类问题是我们在真实多环境数据核对中逐一定位并已通过自动化单测锁定的典型缺陷，可供企业自建 Copilot FinOps 平台时直接对照规避： || The six defects below were identified during live multi-environment telemetry reconciliation and locked behind automated regression tests so enterprise FinOps teams can avoid them upfront:
 

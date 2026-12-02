@@ -1,0 +1,153 @@
+{
+  "version": 2,
+  "type": "architecture",
+  "title": {
+    "zh": "Copilot Credit 中心 Dataverse 六表实体关系图（ER 模型 · 8 条 1:N 关系）",
+    "en": "Copilot Credit Central Dataverse 6-Table Entity-Relationship (ER) Model (8 One-to-Many Links)"
+  },
+  "layout": {
+    "direction": "down",
+    "width": 1440,
+    "marginX": 36,
+    "marginY": 24,
+    "nodeWidth": 410,
+    "nodeHeight": 106,
+    "rowGap": 26,
+    "groupGap": 30,
+    "groupPadding": 22,
+    "groupTitleHeight": 46,
+    "showTitle": false,
+    "showCanvas": false
+  },
+  "groups": [
+    {
+      "id": "er-root-dims",
+      "order": 0,
+      "columns": 2,
+      "label": {
+        "zh": "1. 顶层主数据维度表（Root Dimensions · 无上游外键依赖）",
+        "en": "1. Root Dimension Tables (Zero Upstream FK Dependencies)"
+      }
+    },
+    {
+      "id": "er-catalog-dim",
+      "order": 1,
+      "columns": 1,
+      "label": {
+        "zh": "2. 资源目录维度表（Resource Catalog Dimension · 挂靠环境主表）",
+        "en": "2. Resource Catalog Dimension (Scoped to Environment Registry)"
+      }
+    },
+    {
+      "id": "er-facts-policy",
+      "order": 2,
+      "columns": 3,
+      "label": {
+        "zh": "3. 双轨计费事实表与分账策略表（Dual-Track Facts & Chargeback Policy）",
+        "en": "3. Dual-Track Billing Facts & Chargeback Policy Tables"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "tbl-env",
+      "layer": 0,
+      "order": 0,
+      "group": "er-root-dims",
+      "role": "data",
+      "label": {
+        "zh": "cc_environmentregistry（环境注册表 · 13 列）",
+        "en": "cc_environmentregistry (Environment Registry · 13 cols)"
+      },
+      "detail": {
+        "zh": "PK: cc_environmentregistryid · AK: AK_EnvId(cc_environment_id) · 配额 / BillingMode / 水位线",
+        "en": "PK: cc_environmentregistryid · AK: AK_EnvId(cc_environment_id) · Quota / BillingMode / Watermarks"
+      }
+    },
+    {
+      "id": "tbl-user",
+      "layer": 0,
+      "order": 1,
+      "group": "er-root-dims",
+      "role": "actor",
+      "label": {
+        "zh": "cc_userorgdimension（用户组织维度 · 11 列）",
+        "en": "cc_userorgdimension (User & Org Dimension · 11 cols)"
+      },
+      "detail": {
+        "zh": "PK: cc_userorgdimensionid · AK: AK_SubjectKey(cc_subject_key) · Entra 员工 / AUTO_ / ANON_ / USL",
+        "en": "PK: cc_userorgdimensionid · AK: AK_SubjectKey(cc_subject_key) · Users / AUTO_ / ANON_ / M365 USL"
+      }
+    },
+    {
+      "id": "tbl-agent",
+      "layer": 1,
+      "order": 0,
+      "group": "er-catalog-dim",
+      "role": "service",
+      "label": {
+        "zh": "cc_agentcatalog（智能体与资源目录 · 11 列）",
+        "en": "cc_agentcatalog (Agent & Resource Catalog · 11 cols)"
+      },
+      "detail": {
+        "zh": "PK: cc_agentcatalogid · AK: AK_EnvBot(cc_env_bot_key) · FK: cc_environment_id · 归属成本中心 / AuthMode",
+        "en": "PK: cc_agentcatalogid · AK: AK_EnvBot(cc_env_bot_key) · FK: cc_environment_id · OwnerCC / AuthMode"
+      }
+    },
+    {
+      "id": "tbl-ledger",
+      "layer": 2,
+      "order": 0,
+      "group": "er-facts-policy",
+      "role": "required",
+      "label": {
+        "zh": "cc_officialcreditledger（Track 1 官方日账单 · 14 列）",
+        "en": "cc_officialcreditledger (Track 1 Official Ledger · 14 cols)"
+      },
+      "detail": {
+        "zh": "AK: AK_LedgerKey(6 元组) · FKs: cc_environment_id, cc_agent_id? · Decimal(18,4) Billed / NonBilled / PAYG",
+        "en": "AK: AK_LedgerKey(6-tuple) · FKs: cc_environment_id, cc_agent_id? · Decimal(18,4) Billed / NonBilled / PAYG"
+      }
+    },
+    {
+      "id": "tbl-fact",
+      "layer": 2,
+      "order": 1,
+      "group": "er-facts-policy",
+      "role": "required",
+      "label": {
+        "zh": "cc_conversationcostfact（Track 2 会话事实 · 25 列）",
+        "en": "cc_conversationcostfact (Track 2 Session Fact · 25 cols)"
+      },
+      "detail": {
+        "zh": "AK: AK_SessionKey · FKs: Env, Agent, UserOrg · BatchCount / 6 类计费步数 / 零正文摘要 JSON",
+        "en": "AK: AK_SessionKey · FKs: Env, Agent, UserOrg · BatchCount / 6 step counts / Zero-raw-text JSON"
+      }
+    },
+    {
+      "id": "tbl-policy",
+      "layer": 2,
+      "order": 2,
+      "group": "er-facts-policy",
+      "role": "control",
+      "label": {
+        "zh": "cc_chargebackpolicy（三级分账策略 · 13 列）",
+        "en": "cc_chargebackpolicy (Chargeback Policy · 13 cols)"
+      },
+      "detail": {
+        "zh": "AK: AK_PolicyCode · FKs: cc_environment_id?, cc_agent_id? · 口径 A/B / FixedRatioSplit / 单价生效期",
+        "en": "AK: AK_PolicyCode · FKs: cc_environment_id?, cc_agent_id? · Mode A/B / FixedRatioSplit / Unit Price"
+      }
+    }
+  ],
+  "edges": [
+    { "from": "tbl-env", "to": "tbl-agent", "label": { "zh": "1:N (Restrict)", "en": "1:N (Restrict)" } },
+    { "from": "tbl-env", "to": "tbl-ledger", "label": { "zh": "1:N 所属环境", "en": "1:N Env Ledger" } },
+    { "from": "tbl-env", "to": "tbl-fact", "label": { "zh": "1:N 会话环境", "en": "1:N Env Fact" } },
+    { "from": "tbl-env", "to": "tbl-policy", "label": { "zh": "1:N 环境策略 (可选)", "en": "1:N Env Policy (Opt)" } },
+    { "from": "tbl-agent", "to": "tbl-ledger", "label": { "zh": "1:N 资源账单 (可选)", "en": "1:N Resource (Opt)" } },
+    { "from": "tbl-agent", "to": "tbl-fact", "label": { "zh": "1:N 会话智能体", "en": "1:N Agent Fact" } },
+    { "from": "tbl-agent", "to": "tbl-policy", "label": { "zh": "1:N 智能体策略 (可选)", "en": "1:N Agent Policy (Opt)" } },
+    { "from": "tbl-user", "to": "tbl-fact", "label": { "zh": "1:N 调用主体 (Restrict)", "en": "1:N Caller Subject" } }
+  ]
+}
