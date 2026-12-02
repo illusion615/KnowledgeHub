@@ -354,6 +354,44 @@ export async function loadScopedLedgersWithLiveRbac(startUtc: string, endUtc: st
 }
 ```
 
+### 外部接口（D2E / DirectLine / 匿名调用）的互动发起者归因方案 || External API (D2E / DirectLine / Anonymous) Initiator Attribution
+
+除 Teams 与 Microsoft 365 Copilot 宿主交互外，企业大量业务集成通过 **Direct-to-Engine（D2E，`pva-published-engine-direct`）** 或 **DirectLine** 外部接口调用 Agent。在此类场景中，必须严格区分**「互动发起者（Initiator）」**与**「资源创建者（Owner）」**，并避开三项高频平台误区 [4][9][10]： || Beyond Teams and Microsoft 365 Copilot hosts, enterprise integrations frequently invoke agents through **Direct-to-Engine (D2E, `pva-published-engine-direct`)** or **DirectLine**. In these external-API scenarios, FinOps models must keep **Interaction Initiator** strictly orthogonal from **Resource Owner** while avoiding three common platform pitfalls [4][9][10]:
+
+:::callout { title: "Purview 覆盖边界与两项工程红线 || Purview Coverage Boundaries & Two Engineering Red Lines" }
+1. **Purview 并非外部/匿名渠道万能钥匙**：据官方 [Purview for Copilot Studio 文档](https://learn.microsoft.com/en-us/purview/ai-copilot-studio)，Copilot Studio 发布至非 Microsoft 渠道需开启 **Purview PAYG 额外计费** [9]；且对匿名 DirectLine 或自建账号体系（非 Entra ID），Purview 无用户身份可录。相反，走真实用户 Delegated Token 的 D2E 流量在 `conversationtranscripts` 中已自带明文 `from.aadObjectId`，无需绕道 Purview。
+2. **红线 ①：`from.id` 会被平台单向哈希**：官方转录规范明确说明，Copilot Studio 写入 Dataverse 前会对 `from.id` 执行安全哈希 [4]——即便前端传入 `user.id = "EMP_10086"`，转录落库后也会变成不可逆 GUID（只能统计去重人数，无法还原明文发起人）。
+3. **红线 ②：严禁在 Agent Topic 中调 Connector 写库记账**：在 `On Conversation Start` 里调 Dataverse / SQL / HTTP Connector 记录用户，每通会话会额外扣除 **5 Credits**（调 Agent Flow 扣 **0.13 Credits**），造成反向成本放大 [3]。 || 1. **Purview is not a silver bullet for external/anonymous APIs**: Official [Purview for Copilot Studio guidance](https://learn.microsoft.com/en-us/purview/ai-copilot-studio) notes that non-Microsoft channels require paid **Purview PAYG billing** [9], and anonymous or non-Entra callers carry no Entra identity for Purview to log. Conversely, D2E calls using real delegated user tokens already populate plaintext `from.aadObjectId` inside `conversationtranscripts`.
+2. **Red Line 1 — `from.id` is hashed before persistence**: Official transcript specs confirm that Copilot Studio hashes `from.id` prior to writing Dataverse transcripts [4], turning `EMP_10086` into an opaque GUID suitable for unique-user counts but not plaintext chargeback.
+3. **Red Line 2 — Never call a Connector inside a Topic just to log the caller**: Calling a Dataverse/SQL/HTTP connector in `On Conversation Start` incurs **5 extra Copilot Credits** per session (or **0.13 Credits** per Agent Flow step) [3].
+:::
+
+为在不增加任何 Copilot Credit 消耗（**0 Cr**）的前提下实现外部接口与匿名调用的按人精准分账，可按架构条件选用以下三套零额外计费方案，并配合现有 6 表完成正交归因： || To attribute external-API and anonymous traffic to concrete callers at **zero extra Copilot Credit cost (0 Cr)**, select from the three patterns below alongside the existing six-table Dataverse model:
+
+| 方案 || Pattern | 适用外部场景 || Target Scenario | 额外 Credit || Extra Credits | 实现机制与事后核对方式 || Mechanism & Post-Hoc Reconciliation | 与现有 6 张 `cc_*` 表的兼容性 || 6-Table Schema Readiness |
+| --- | --- | --- | --- | --- |
+| **原生 Entra OBO** || **Native Entra OBO** | 实名 D2E / Entra SSO DirectLine || Authenticated D2E / Entra DirectLine | **0 Cr** | 调用方以真实用户 Delegated Token（非公用服务账号）请求 D2E，转录自动写入明文 `from.aadObjectId` || Caller passes real user Delegated Token (not a shared service account); transcript stamps plaintext `from.aadObjectId` | **已原生支持并上线** || **Live today** |
+| **方案 A：外部网关落盘 `ConversationId ↔ CallerUserId` 映射表（推荐）** || **Option A: Gateway `ConversationId ↔ CallerUserId` Map (Recommended)** | 匿名 DirectLine / 自建 SSO 门户 / 统一 API 网关 || Anonymous DirectLine / Custom SSO / API Gateway | **0 Cr** | 服务端 BFF 在 `StartConversation` 获得全局唯一 `conversationId`（等于 `conversationtranscripts.name`）时，服务端异步写入映射表 `(envId, botId, conversationId, callerUserId, dept, costCenter, sourceApp)`；事后按 `cc_conversation_id` 1:1 Join 校准后账单（防前端篡改，对 Agent 零侵入）|| Server-side BFF logs `(envId, botId, conversationId, callerUserId, dept, costCenter)` when `StartConversation` returns the immutable `conversationId` (`conversationtranscripts.name`); post-hoc 1:1 join onto `cc_conversation_id` (tamper-proof, zero Agent changes) | **目标表已支持**（`cc_conversation_id` + `cc_subject_key` 就绪）；建议增设暂存表 `cc_externalsessionmap` 或导入接口承接异步写入 || **Target tables ready** (`cc_conversation_id` & `cc_subject_key`); add optional staging table `cc_externalsessionmap` or import hook for async gateway writes |
+| **方案 B：Agent 内通过 `Event / Trace` 写入原生 Transcript** || **Option B: In-Agent `Event / Trace` in Native Transcript** | 无统一网关落库条件的匿名/定制前端 || Custom frontends without gateway DB | **0 Cr** | 服务端向 DirectLine / D2E 发送自定义 `event`（如 `name: "cc.billing.context"`, `value: { userId, userName, costCenter }`）；Agent `On Event Received` 静默存变量或仅回发不可见 `Trace`（不调 LLM / 不发 `message` / 不调 Connector）；`event.value` 明文保存在 `activities[]` 中供采集器直接解析 || Server sends custom `event` (`name: "cc.billing.context"`, `value: { userId, userName, costCenter }`); `On Event Received` stores variables silently or emits invisible `Trace` (no LLM/message/connector); `event.value` persists in plaintext inside `activities[]` | **100% 兼容现有 6 表（零 Schema 改动）**，仅需解析器提取事件并写入 `cc_subject_key = "EXT_<userId>"` || **100% compatible with existing 6 tables (zero schema change)**; add ~15 lines to transcript parser |
+| **方案 C：Azure Application Insights 明文遥测关联** || **Option C: App Insights Plaintext Telemetry Join** | 已接 App Insights 的标准 Harness Agent || Standard-harness agents with App Insights | **0 Cr** | App Insights `customEvents` 记录明文 `customDimensions['fromId']` / `fromName`，且 Topic 内置 `Log custom telemetry event` 节点不扣 Credit [10]；事后按 `conversationId` 关联账单 || App Insights `customEvents` captures plaintext `fromId`/`fromName`, and built-in `Log custom telemetry event` nodes consume 0 credits [10]; join by `conversationId` | **兼容现有 6 表**，采集流水线增加 KQL 回补步骤 || **Compatible with 6 tables** via KQL enrichment step |
+
+```json
+// 方案 B 示范：外部 BFF 服务端在 StartConversation 后发送零计费归因事件（明文留存于 conversationtranscripts.content.activities[]）
+{
+  "type": "event",
+  "name": "cc.billing.context",
+  "value": {
+    "userId": "EXT_EMP_10086",
+    "userName": "External Caller A",
+    "deptLevel1": "Digital Sales",
+    "costCenter": "CC-SALES-EAST",
+    "sourceApp": "CustomerPortal-BFF"
+  }
+}
+```
+
+> **正交分账原则（Initiator ≠ Resource Owner）**：在 6 表模型中，`cc_conversationcostfact.cc_user_org_id` 应纯粹承载**互动发起者（Initiator）**，而 `cc_agentcatalog.cc_owner_cost_center` 承载**资源归属部门 / 负责人（Resource Owner）**，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。 || **Orthogonal Attribution Principle (Initiator != Resource Owner)**: Keep `cc_conversationcostfact.cc_user_org_id` strictly for the **Interaction Initiator**, while `cc_agentcatalog.cc_owner_cost_center` governs **Resource Ownership** for non-human Autonomous runs, scheduled Flows, and AI Tools. Storing both orthogonally supports both consumer-level chargeback and asset-owner governance without conflating the two.
+
 ## #reconciliation-math 07 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
 
 在财务分账场景中，最致命的错误是用全局系数 `全租户官方总额 / 全租户微观总额` 直接放大个人消耗（在本租户实测中会触发 38.35× 失真，把无关环境的 Flow 账单全摊给少数交互员工）。本系统在核心引擎中强制按 `(Environment, Agent, Date)` 最小原子切片执行对账： || The single most dangerous FinOps bug is scaling users by a tenant-wide ratio (`Total Official / Total Micro`), which in our live tenant inflated individual users by 38.35x with unrelated Flow bills. Our reconciler enforces strict per-`(Environment, Agent, Date)` slice accounting:
@@ -471,3 +509,5 @@ $$
 6. **Microsoft Learn — Build, preview, and deploy Microsoft Copilot Managed Runtime apps & CLI Reference** — https://learn.microsoft.com/en-us/microsoft-365/copilot-managed-runtime/developer/apps/dev-inner-loop?view=o365-worldwide | 官方开发与发布内环：涵盖 `ms app init`、`ms app add data-source`、`ms app dev`、三种仓库模式及 `ms app deploy` 晋升与回滚规范。 || Inner-loop developer workflow and CLI reference for `ms app init`, data-source codegen, repository modes, preview, and live deployment.
 7. **Microsoft Learn — Microsoft Graph Users & SubscribedSkus REST API (v1.0)** — https://learn.microsoft.com/en-us/graph/api/user-get | 官方组织与许可查询接口：用于通过 `aadObjectId` 解析用户部门属性及 `assignedLicenses` 许可证状态。 || Microsoft Graph v1.0 reference for resolving user department metadata and `assignedLicenses` SKUs by `aadObjectId`.
 8. **Microsoft Learn — Deploy Microsoft Copilot Managed Runtime apps with GitHub Actions** — https://learn.microsoft.com/en-us/microsoft-365/copilot-managed-runtime/developer/apps/deploy-managed-apps-github-actions?view=o365-worldwide | 官方 CI/CD 自动化部署指南：介绍 `install-ms-cli`、`ms-app-pack`、`ms-app-deploy` 三个标准 Action 及 Service Principal 角色要求。 || Official GitHub Actions deployment workflow (`install-ms-cli`, `ms-app-pack`, `ms-app-deploy`) and service principal prerequisites.
+9. **Microsoft Learn — Use Microsoft Purview to manage data security & compliance for Microsoft Copilot Studio** — https://learn.microsoft.com/en-us/purview/ai-copilot-studio | 官方 Purview 集成说明：界定 Copilot Studio 在 Microsoft 渠道与非 Microsoft 外部渠道（需 PAYG）的审计边界。 || Official Purview integration guidance clarifying audit coverage across Microsoft hosts vs. non-Microsoft channels (PAYG required).
+10. **Microsoft Learn — Agent-level telemetry with Application Insights** — https://learn.microsoft.com/en-us/microsoft-copilot-studio/advanced-bot-framework-composer-capture-telemetry | 官方 Application Insights 遥测文档：说明 `customEvents` 中明文 `fromId`/`fromName` 与 `Log custom telemetry event` 的零计费遥测能力。 || Official Application Insights documentation covering plaintext `fromId`/`fromName` in `customEvents` and zero-credit custom telemetry nodes.

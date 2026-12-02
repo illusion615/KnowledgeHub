@@ -794,6 +794,86 @@ export async function loadScopedLedgersWithLiveRbac(startUtc: string, endUtc: st
 }</code></pre></div>
               </div>
             </article>
+            <article class="subsection-item" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="false">
+                <span data-zh="外部接口（D2E / DirectLine / 匿名调用）的互动发起者归因方案" data-en="External API (D2E / DirectLine / Anonymous) Initiator Attribution">外部接口（D2E / DirectLine / 匿名调用）的互动发起者归因方案</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="除 Teams 与 Microsoft 365 Copilot 宿主交互外，企业大量业务集成通过 &lt;strong&gt;Direct-to-Engine（D2E，&lt;code&gt;pva-published-engine-direct&lt;/code&gt;）&lt;/strong&gt; 或 &lt;strong&gt;DirectLine&lt;/strong&gt; 外部接口调用 Agent。在此类场景中，必须严格区分**「互动发起者（Initiator）」&lt;strong&gt;与&lt;/strong&gt;「资源创建者（Owner）」**，并避开三项高频平台误区 [4][9][10]：" data-en="Beyond Teams and Microsoft 365 Copilot hosts, enterprise integrations frequently invoke agents through &lt;strong&gt;Direct-to-Engine (D2E, &lt;code&gt;pva-published-engine-direct&lt;/code&gt;)&lt;/strong&gt; or &lt;strong&gt;DirectLine&lt;/strong&gt;. In these external-API scenarios, FinOps models must keep &lt;strong&gt;Interaction Initiator&lt;/strong&gt; strictly orthogonal from &lt;strong&gt;Resource Owner&lt;/strong&gt; while avoiding three common platform pitfalls [4][9][10]:">除 Teams 与 Microsoft 365 Copilot 宿主交互外，企业大量业务集成通过 <strong>Direct-to-Engine（D2E，<code>pva-published-engine-direct</code>）</strong> 或 <strong>DirectLine</strong> 外部接口调用 Agent。在此类场景中，必须严格区分**「互动发起者（Initiator）」<strong>与</strong>「资源创建者（Owner）」**，并避开三项高频平台误区 [4][9][10]：</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="quote-block insight-callout">
+            <strong data-zh="Purview 覆盖边界与两项工程红线" data-en="Purview Coverage Boundaries &amp;amp; Two Engineering Red Lines">Purview 覆盖边界与两项工程红线</strong>
+            <span data-zh="1. &lt;strong&gt;Purview 并非外部/匿名渠道万能钥匙&lt;/strong&gt;：据官方 &lt;a href=&quot;https://learn.microsoft.com/en-us/purview/ai-copilot-studio&quot;&gt;Purview for Copilot Studio 文档&lt;/a&gt;，Copilot Studio 发布至非 Microsoft 渠道需开启 &lt;strong&gt;Purview PAYG 额外计费&lt;/strong&gt; [9]；且对匿名 DirectLine 或自建账号体系（非 Entra ID），Purview 无用户身份可录。相反，走真实用户 Delegated Token 的 D2E 流量在 &lt;code&gt;conversationtranscripts&lt;/code&gt; 中已自带明文 &lt;code&gt;from.aadObjectId&lt;/code&gt;，无需绕道 Purview。
+2. &lt;strong&gt;红线 ①：&lt;code&gt;from.id&lt;/code&gt; 会被平台单向哈希&lt;/strong&gt;：官方转录规范明确说明，Copilot Studio 写入 Dataverse 前会对 &lt;code&gt;from.id&lt;/code&gt; 执行安全哈希 [4]——即便前端传入 &lt;code&gt;user.id = &amp;quot;EMP_10086&amp;quot;&lt;/code&gt;，转录落库后也会变成不可逆 GUID（只能统计去重人数，无法还原明文发起人）。
+3. &lt;strong&gt;红线 ②：严禁在 Agent Topic 中调 Connector 写库记账&lt;/strong&gt;：在 &lt;code&gt;On Conversation Start&lt;/code&gt; 里调 Dataverse / SQL / HTTP Connector 记录用户，每通会话会额外扣除 &lt;strong&gt;5 Credits&lt;/strong&gt;（调 Agent Flow 扣 &lt;strong&gt;0.13 Credits&lt;/strong&gt;），造成反向成本放大 [3]。" data-en="1. &lt;strong&gt;Purview is not a silver bullet for external/anonymous APIs&lt;/strong&gt;: Official &lt;a href=&quot;https://learn.microsoft.com/en-us/purview/ai-copilot-studio&quot;&gt;Purview for Copilot Studio guidance&lt;/a&gt; notes that non-Microsoft channels require paid &lt;strong&gt;Purview PAYG billing&lt;/strong&gt; [9], and anonymous or non-Entra callers carry no Entra identity for Purview to log. Conversely, D2E calls using real delegated user tokens already populate plaintext &lt;code&gt;from.aadObjectId&lt;/code&gt; inside &lt;code&gt;conversationtranscripts&lt;/code&gt;.
+2. &lt;strong&gt;Red Line 1 — &lt;code&gt;from.id&lt;/code&gt; is hashed before persistence&lt;/strong&gt;: Official transcript specs confirm that Copilot Studio hashes &lt;code&gt;from.id&lt;/code&gt; prior to writing Dataverse transcripts [4], turning &lt;code&gt;EMP_10086&lt;/code&gt; into an opaque GUID suitable for unique-user counts but not plaintext chargeback.
+3. &lt;strong&gt;Red Line 2 — Never call a Connector inside a Topic just to log the caller&lt;/strong&gt;: Calling a Dataverse/SQL/HTTP connector in &lt;code&gt;On Conversation Start&lt;/code&gt; incurs &lt;strong&gt;5 extra Copilot Credits&lt;/strong&gt; per session (or &lt;strong&gt;0.13 Credits&lt;/strong&gt; per Agent Flow step) [3].">1. <strong>Purview 并非外部/匿名渠道万能钥匙</strong>：据官方 <a href="https://learn.microsoft.com/en-us/purview/ai-copilot-studio">Purview for Copilot Studio 文档</a>，Copilot Studio 发布至非 Microsoft 渠道需开启 <strong>Purview PAYG 额外计费</strong> [9]；且对匿名 DirectLine 或自建账号体系（非 Entra ID），Purview 无用户身份可录。相反，走真实用户 Delegated Token 的 D2E 流量在 <code>conversationtranscripts</code> 中已自带明文 <code>from.aadObjectId</code>，无需绕道 Purview。
+2. <strong>红线 ①：<code>from.id</code> 会被平台单向哈希</strong>：官方转录规范明确说明，Copilot Studio 写入 Dataverse 前会对 <code>from.id</code> 执行安全哈希 [4]——即便前端传入 <code>user.id = &quot;EMP_10086&quot;</code>，转录落库后也会变成不可逆 GUID（只能统计去重人数，无法还原明文发起人）。
+3. <strong>红线 ②：严禁在 Agent Topic 中调 Connector 写库记账</strong>：在 <code>On Conversation Start</code> 里调 Dataverse / SQL / HTTP Connector 记录用户，每通会话会额外扣除 <strong>5 Credits</strong>（调 Agent Flow 扣 <strong>0.13 Credits</strong>），造成反向成本放大 [3]。</span>
+          </div>
+
+          <p data-zh="为在不增加任何 Copilot Credit 消耗（&lt;strong&gt;0 Cr&lt;/strong&gt;）的前提下实现外部接口与匿名调用的按人精准分账，可按架构条件选用以下三套零额外计费方案，并配合现有 6 表完成正交归因：" data-en="To attribute external-API and anonymous traffic to concrete callers at &lt;strong&gt;zero extra Copilot Credit cost (0 Cr)&lt;/strong&gt;, select from the three patterns below alongside the existing six-table Dataverse model:">为在不增加任何 Copilot Credit 消耗（<strong>0 Cr</strong>）的前提下实现外部接口与匿名调用的按人精准分账，可按架构条件选用以下三套零额外计费方案，并配合现有 6 表完成正交归因：</p>
+<div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="维度 ④ By User &amp; Cost Center：身份归桶、Graph 补齐与真实 RBAC：对比矩阵" data-step-title-en="Dimension 4: By User &amp; Cost Center — Identity Buckets, Graph &amp; Live RBAC: Comparison Matrix" data-present-title-zh="维度 ④ By User &amp; Cost Center：身份归桶、Graph 补齐与真实 RBAC：对比矩阵" data-present-title-en="Dimension 4: By User &amp; Cost Center — Identity Buckets, Graph &amp; Live RBAC: Comparison Matrix" data-step-label="06 / Dimension 4: By User &amp; Cost Center" data-step-label-en="06 / Dimension 4: By User &amp; Cost Center" data-present-i18n-invariant="label"><table class="simple-table compare-table">
+<thead>
+<tr>
+<th data-zh="方案" data-en="Pattern">方案</th>
+<th data-zh="适用外部场景" data-en="Target Scenario">适用外部场景</th>
+<th data-zh="额外 Credit" data-en="Extra Credits">额外 Credit</th>
+<th data-zh="实现机制与事后核对方式" data-en="Mechanism &amp;amp; Post-Hoc Reconciliation">实现机制与事后核对方式</th>
+<th data-zh="与现有 6 张 &lt;code&gt;cc_*&lt;/code&gt; 表的兼容性" data-en="6-Table Schema Readiness">与现有 6 张 <code>cc_*</code> 表的兼容性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-zh="&lt;strong&gt;原生 Entra OBO&lt;/strong&gt;" data-en="&lt;strong&gt;Native Entra OBO&lt;/strong&gt;"><strong>原生 Entra OBO</strong></td>
+<td data-zh="实名 D2E / Entra SSO DirectLine" data-en="Authenticated D2E / Entra DirectLine">实名 D2E / Entra SSO DirectLine</td>
+<td><strong>0 Cr</strong></td>
+<td data-zh="调用方以真实用户 Delegated Token（非公用服务账号）请求 D2E，转录自动写入明文 &lt;code&gt;from.aadObjectId&lt;/code&gt;" data-en="Caller passes real user Delegated Token (not a shared service account); transcript stamps plaintext &lt;code&gt;from.aadObjectId&lt;/code&gt;">调用方以真实用户 Delegated Token（非公用服务账号）请求 D2E，转录自动写入明文 <code>from.aadObjectId</code></td>
+<td data-zh="&lt;strong&gt;已原生支持并上线&lt;/strong&gt;" data-en="&lt;strong&gt;Live today&lt;/strong&gt;"><strong>已原生支持并上线</strong></td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;方案 A：外部网关落盘 &lt;code&gt;ConversationId ↔ CallerUserId&lt;/code&gt; 映射表（推荐）&lt;/strong&gt;" data-en="&lt;strong&gt;Option A: Gateway &lt;code&gt;ConversationId ↔ CallerUserId&lt;/code&gt; Map (Recommended)&lt;/strong&gt;"><strong>方案 A：外部网关落盘 <code>ConversationId ↔ CallerUserId</code> 映射表（推荐）</strong></td>
+<td data-zh="匿名 DirectLine / 自建 SSO 门户 / 统一 API 网关" data-en="Anonymous DirectLine / Custom SSO / API Gateway">匿名 DirectLine / 自建 SSO 门户 / 统一 API 网关</td>
+<td><strong>0 Cr</strong></td>
+<td data-zh="服务端 BFF 在 &lt;code&gt;StartConversation&lt;/code&gt; 获得全局唯一 &lt;code&gt;conversationId&lt;/code&gt;（等于 &lt;code&gt;conversationtranscripts.name&lt;/code&gt;）时，服务端异步写入映射表 &lt;code&gt;(envId, botId, conversationId, callerUserId, dept, costCenter, sourceApp)&lt;/code&gt;；事后按 &lt;code&gt;cc_conversation_id&lt;/code&gt; 1:1 Join 校准后账单（防前端篡改，对 Agent 零侵入）" data-en="Server-side BFF logs &lt;code&gt;(envId, botId, conversationId, callerUserId, dept, costCenter)&lt;/code&gt; when &lt;code&gt;StartConversation&lt;/code&gt; returns the immutable &lt;code&gt;conversationId&lt;/code&gt; (&lt;code&gt;conversationtranscripts.name&lt;/code&gt;); post-hoc 1:1 join onto &lt;code&gt;cc_conversation_id&lt;/code&gt; (tamper-proof, zero Agent changes)">服务端 BFF 在 <code>StartConversation</code> 获得全局唯一 <code>conversationId</code>（等于 <code>conversationtranscripts.name</code>）时，服务端异步写入映射表 <code>(envId, botId, conversationId, callerUserId, dept, costCenter, sourceApp)</code>；事后按 <code>cc_conversation_id</code> 1:1 Join 校准后账单（防前端篡改，对 Agent 零侵入）</td>
+<td data-zh="&lt;strong&gt;目标表已支持&lt;/strong&gt;（&lt;code&gt;cc_conversation_id&lt;/code&gt; + &lt;code&gt;cc_subject_key&lt;/code&gt; 就绪）；建议增设暂存表 &lt;code&gt;cc_externalsessionmap&lt;/code&gt; 或导入接口承接异步写入" data-en="&lt;strong&gt;Target tables ready&lt;/strong&gt; (&lt;code&gt;cc_conversation_id&lt;/code&gt; &amp;amp; &lt;code&gt;cc_subject_key&lt;/code&gt;); add optional staging table &lt;code&gt;cc_externalsessionmap&lt;/code&gt; or import hook for async gateway writes"><strong>目标表已支持</strong>（<code>cc_conversation_id</code> + <code>cc_subject_key</code> 就绪）；建议增设暂存表 <code>cc_externalsessionmap</code> 或导入接口承接异步写入</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;方案 B：Agent 内通过 &lt;code&gt;Event / Trace&lt;/code&gt; 写入原生 Transcript&lt;/strong&gt;" data-en="&lt;strong&gt;Option B: In-Agent &lt;code&gt;Event / Trace&lt;/code&gt; in Native Transcript&lt;/strong&gt;"><strong>方案 B：Agent 内通过 <code>Event / Trace</code> 写入原生 Transcript</strong></td>
+<td data-zh="无统一网关落库条件的匿名/定制前端" data-en="Custom frontends without gateway DB">无统一网关落库条件的匿名/定制前端</td>
+<td><strong>0 Cr</strong></td>
+<td data-zh="服务端向 DirectLine / D2E 发送自定义 &lt;code&gt;event&lt;/code&gt;（如 &lt;code&gt;name: &amp;quot;cc.billing.context&amp;quot;&lt;/code&gt;, &lt;code&gt;value: { userId, userName, costCenter }&lt;/code&gt;）；Agent &lt;code&gt;On Event Received&lt;/code&gt; 静默存变量或仅回发不可见 &lt;code&gt;Trace&lt;/code&gt;（不调 LLM / 不发 &lt;code&gt;message&lt;/code&gt; / 不调 Connector）；&lt;code&gt;event.value&lt;/code&gt; 明文保存在 &lt;code&gt;activities[]&lt;/code&gt; 中供采集器直接解析" data-en="Server sends custom &lt;code&gt;event&lt;/code&gt; (&lt;code&gt;name: &amp;quot;cc.billing.context&amp;quot;&lt;/code&gt;, &lt;code&gt;value: { userId, userName, costCenter }&lt;/code&gt;); &lt;code&gt;On Event Received&lt;/code&gt; stores variables silently or emits invisible &lt;code&gt;Trace&lt;/code&gt; (no LLM/message/connector); &lt;code&gt;event.value&lt;/code&gt; persists in plaintext inside &lt;code&gt;activities[]&lt;/code&gt;">服务端向 DirectLine / D2E 发送自定义 <code>event</code>（如 <code>name: &quot;cc.billing.context&quot;</code>, <code>value: { userId, userName, costCenter }</code>）；Agent <code>On Event Received</code> 静默存变量或仅回发不可见 <code>Trace</code>（不调 LLM / 不发 <code>message</code> / 不调 Connector）；<code>event.value</code> 明文保存在 <code>activities[]</code> 中供采集器直接解析</td>
+<td data-zh="&lt;strong&gt;100% 兼容现有 6 表（零 Schema 改动）&lt;/strong&gt;，仅需解析器提取事件并写入 &lt;code&gt;cc_subject_key = &amp;quot;EXT_&amp;lt;userId&amp;gt;&amp;quot;&lt;/code&gt;" data-en="&lt;strong&gt;100% compatible with existing 6 tables (zero schema change)&lt;/strong&gt;; add ~15 lines to transcript parser"><strong>100% 兼容现有 6 表（零 Schema 改动）</strong>，仅需解析器提取事件并写入 <code>cc_subject_key = &quot;EXT_&lt;userId&gt;&quot;</code></td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;方案 C：Azure Application Insights 明文遥测关联&lt;/strong&gt;" data-en="&lt;strong&gt;Option C: App Insights Plaintext Telemetry Join&lt;/strong&gt;"><strong>方案 C：Azure Application Insights 明文遥测关联</strong></td>
+<td data-zh="已接 App Insights 的标准 Harness Agent" data-en="Standard-harness agents with App Insights">已接 App Insights 的标准 Harness Agent</td>
+<td><strong>0 Cr</strong></td>
+<td data-zh="App Insights &lt;code&gt;customEvents&lt;/code&gt; 记录明文 &lt;code&gt;customDimensions['fromId']&lt;/code&gt; / &lt;code&gt;fromName&lt;/code&gt;，且 Topic 内置 &lt;code&gt;Log custom telemetry event&lt;/code&gt; 节点不扣 Credit [10]；事后按 &lt;code&gt;conversationId&lt;/code&gt; 关联账单" data-en="App Insights &lt;code&gt;customEvents&lt;/code&gt; captures plaintext &lt;code&gt;fromId&lt;/code&gt;/&lt;code&gt;fromName&lt;/code&gt;, and built-in &lt;code&gt;Log custom telemetry event&lt;/code&gt; nodes consume 0 credits [10]; join by &lt;code&gt;conversationId&lt;/code&gt;">App Insights <code>customEvents</code> 记录明文 <code>customDimensions['fromId']</code> / <code>fromName</code>，且 Topic 内置 <code>Log custom telemetry event</code> 节点不扣 Credit [10]；事后按 <code>conversationId</code> 关联账单</td>
+<td data-zh="&lt;strong&gt;兼容现有 6 表&lt;/strong&gt;，采集流水线增加 KQL 回补步骤" data-en="&lt;strong&gt;Compatible with 6 tables&lt;/strong&gt; via KQL enrichment step"><strong>兼容现有 6 表</strong>，采集流水线增加 KQL 回补步骤</td>
+</tr>
+</tbody>
+</table></div>
+
+          <div class="code-block"><pre><code class="language-json">// 方案 B 示范：外部 BFF 服务端在 StartConversation 后发送零计费归因事件（明文留存于 conversationtranscripts.content.activities[]）
+{
+  &quot;type&quot;: &quot;event&quot;,
+  &quot;name&quot;: &quot;cc.billing.context&quot;,
+  &quot;value&quot;: {
+    &quot;userId&quot;: &quot;EXT_EMP_10086&quot;,
+    &quot;userName&quot;: &quot;External Caller A&quot;,
+    &quot;deptLevel1&quot;: &quot;Digital Sales&quot;,
+    &quot;costCenter&quot;: &quot;CC-SALES-EAST&quot;,
+    &quot;sourceApp&quot;: &quot;CustomerPortal-BFF&quot;
+  }
+}</code></pre></div>
+
+          <div class="quote-block">
+            <strong data-zh="关键洞察" data-en="Key Insight">关键洞察</strong>
+            <span data-zh="&lt;strong&gt;正交分账原则（Initiator ≠ Resource Owner）&lt;/strong&gt;：在 6 表模型中，&lt;code&gt;cc_conversationcostfact.cc_user_org_id&lt;/code&gt; 应纯粹承载&lt;strong&gt;互动发起者（Initiator）&lt;/strong&gt;，而 &lt;code&gt;cc_agentcatalog.cc_owner_cost_center&lt;/code&gt; 承载&lt;strong&gt;资源归属部门 / 负责人（Resource Owner）&lt;/strong&gt;，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。" data-en="&lt;strong&gt;Orthogonal Attribution Principle (Initiator != Resource Owner)&lt;/strong&gt;: Keep &lt;code&gt;cc_conversationcostfact.cc_user_org_id&lt;/code&gt; strictly for the &lt;strong&gt;Interaction Initiator&lt;/strong&gt;, while &lt;code&gt;cc_agentcatalog.cc_owner_cost_center&lt;/code&gt; governs &lt;strong&gt;Resource Ownership&lt;/strong&gt; for non-human Autonomous runs, scheduled Flows, and AI Tools. Storing both orthogonally supports both consumer-level chargeback and asset-owner governance without conflating the two."><strong>正交分账原则（Initiator ≠ Resource Owner）</strong>：在 6 表模型中，<code>cc_conversationcostfact.cc_user_org_id</code> 应纯粹承载<strong>互动发起者（Initiator）</strong>，而 <code>cc_agentcatalog.cc_owner_cost_center</code> 承载<strong>资源归属部门 / 负责人（Resource Owner）</strong>，专门用于后台无人类发起者的 Autonomous 代理、定时 Flow 与 AI Tools 归口。两者正交存储后，看板既可按「谁发起了交互」精细化拆账，也可按「哪个团队运营的自动化资产最耗额度」独立治理。</span>
           </div>
         </section>
 
@@ -1277,6 +1357,18 @@ export async function loadScopedLedgersWithLiveRbac(startUtc: string, endUtc: st
               <span class="bib-author">Microsoft Learn — Deploy Microsoft Copilot Managed Runtime apps with GitHub Actions</span> —
               <a href="https://learn.microsoft.com/en-us/microsoft-365/copilot-managed-runtime/developer/apps/deploy-managed-apps-github-actions?view=o365-worldwide" target="_blank" rel="noopener">https://learn.microsoft.com/en-us/microsoft-365/copilot-managed-runtime/developer/apps/deploy-managed-apps-github-actions?view=o365-worldwide</a>
               <span class="bib-note" data-zh="官方 CI/CD 自动化部署指南：介绍 &lt;code&gt;install-ms-cli&lt;/code&gt;、&lt;code&gt;ms-app-pack&lt;/code&gt;、&lt;code&gt;ms-app-deploy&lt;/code&gt; 三个标准 Action 及 Service Principal 角色要求。" data-en="Official GitHub Actions deployment workflow (&lt;code&gt;install-ms-cli&lt;/code&gt;, &lt;code&gt;ms-app-pack&lt;/code&gt;, &lt;code&gt;ms-app-deploy&lt;/code&gt;) and service principal prerequisites.">官方 CI/CD 自动化部署指南：介绍 <code>install-ms-cli</code>、<code>ms-app-pack</code>、<code>ms-app-deploy</code> 三个标准 Action 及 Service Principal 角色要求。</span>
+            </li>
+            <li id="ref-9">
+              <span class="bib-id">[9]</span>
+              <span class="bib-author">Microsoft Learn — Use Microsoft Purview to manage data security &amp; compliance for Microsoft Copilot Studio</span> —
+              <a href="https://learn.microsoft.com/en-us/purview/ai-copilot-studio" target="_blank" rel="noopener">https://learn.microsoft.com/en-us/purview/ai-copilot-studio</a>
+              <span class="bib-note" data-zh="官方 Purview 集成说明：界定 Copilot Studio 在 Microsoft 渠道与非 Microsoft 外部渠道（需 PAYG）的审计边界。" data-en="Official Purview integration guidance clarifying audit coverage across Microsoft hosts vs. non-Microsoft channels (PAYG required).">官方 Purview 集成说明：界定 Copilot Studio 在 Microsoft 渠道与非 Microsoft 外部渠道（需 PAYG）的审计边界。</span>
+            </li>
+            <li id="ref-10">
+              <span class="bib-id">[10]</span>
+              <span class="bib-author">Microsoft Learn — Agent-level telemetry with Application Insights</span> —
+              <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/advanced-bot-framework-composer-capture-telemetry" target="_blank" rel="noopener">https://learn.microsoft.com/en-us/microsoft-copilot-studio/advanced-bot-framework-composer-capture-telemetry</a>
+              <span class="bib-note" data-zh="官方 Application Insights 遥测文档：说明 &lt;code&gt;customEvents&lt;/code&gt; 中明文 &lt;code&gt;fromId&lt;/code&gt;/&lt;code&gt;fromName&lt;/code&gt; 与 &lt;code&gt;Log custom telemetry event&lt;/code&gt; 的零计费遥测能力。" data-en="Official Application Insights documentation covering plaintext &lt;code&gt;fromId&lt;/code&gt;/&lt;code&gt;fromName&lt;/code&gt; in &lt;code&gt;customEvents&lt;/code&gt; and zero-credit custom telemetry nodes.">官方 Application Insights 遥测文档：说明 <code>customEvents</code> 中明文 <code>fromId</code>/<code>fromName</code> 与 <code>Log custom telemetry event</code> 的零计费遥测能力。</span>
             </li>
           </ol>
         </section>
