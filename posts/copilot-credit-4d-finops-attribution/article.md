@@ -13,6 +13,19 @@ relations: [copilot-studio-managed-runtime-alm, power-platform-pricing-quote-too
 hero_actions:
   - 查看双轨架构与时效边界 || Inspect Dual-Track Architecture | #dual-track-architecture
   - 查阅四维时序与示范代码 || Explore 4D Sequences & Code | #dim-environment
+  - 查看 6 张 Dataverse 表与 ER 图 || Inspect 6-Table Schema & ER | #dataverse-schema
+panel_label: 核心知识点与架构速览 || Executive Summary & Key Takeaways
+panel_title: 双轨采集 + 切片平账，打通四维 Copilot Credit 分账 || Dual-Track Ingestion + Slice LRM for 4D Copilot Credit Chargeback
+panel_desc: 用 Track 1 锁定财务权威总额，用 Track 2 穿透会话与用户身份，在 Target Env Dataverse 6 张表上由 CMR App 实时呈现 [1][2][5]。 || Anchor totals on Track 1, drill into sessions and users via Track 2, and serve live 4D analytics from six Dataverse tables in a CMR App [1][2][5].
+panel:
+  - 异步入库 vs 实时呈现 — Track 1（T+1 官方报表）与 Track 2（转录 + Graph）异步写库，CMR 前端经 SSO 实时查库计算 [2][5] || Async Ingestion vs. Live Query — Track 1 (T+1 reports) & Track 2 (transcripts + Graph) sync asynchronously; CMR queries live via SSO [2][5]
+  - 四维分轨获取与显式分组 — Env/Agent 100% 锚定官方并区分 Agent / Flow / AI Tools；Conv/User 合并 >1MB 分片并剥离自主触发 Maker ID [2][4] || Four-Dimension Split — Env/Agent anchor on official reports (Agent/Flow/AI Tools); Conv/User merge >1MB shards and strip autonomous Maker IDs [2][4]
+  - 切片级 LRM 强平账 — 严禁跨环境全局缩放，仅在 (Env, Agent, Date) 内按口径 A (LRM 零尾差) 或口径 B (差额池) 分账 [3] || Per-Slice LRM Reconciliation — Never apply global multipliers; reconcile inside (Env, Agent, Date) slices via Mode A (zero tail-penny) or Mode B [3]
+  - 6 张 Dataverse 表 + 真实 RBAC — 统一前缀 cc_、Alternate Key 幂等、零正文落盘，仅 FinOps Admin 按需临时回源原文 [4][5] || Six Dataverse Tables & Live RBAC — Prefix cc_, Alternate Keys, zero raw text at rest, and ephemeral raw recall for FinOps Admins only [4][5]
+metrics:
+  - 中心数据底座 || Central Data Hub | 6 表 / 8 关系 | Target Env Dataverse 统一托管，全表配置 Alternate Key 与 Decimal(18,4) 精度 || Hosted in Target Env Dataverse with Alternate Keys and Decimal(18,4) precision
+  - 双轨实测覆盖对比 || Live Track 2 Share | 10.69% vs 100% | 微观转录仅覆盖对话型 Agent，非对话 Flow 与 AI Tools 必须以 Track 1 总账锚定 [2] || Micro transcripts cover conversational Agents only; Track 1 anchors Flows & AI Tools [2]
+  - 财务平账精度 || Chargeback Precision | 0 分币尾差 | 切片内定点数最大余数法（LRM）确保分账汇总与官方总账严格一致 || Per-slice fixed-point Largest Remainder Method guarantees exact reconciliation
 style:
   accent: "#0f6cbd"
   teal: "#0d8f8c"
