@@ -4252,5 +4252,24 @@ var knowledgeTree = [
     color: '#0f6cbd',
     phase: 0.8, speed: 0.84,
     relations: ['copilot-studio-managed-runtime-alm', 'power-platform-pricing-quote-tool', 'power-platform-governance', 'ignite-2026-brk262-scale-agents-risk-governance-finops', 'copilot-studio-overview']
+  },
+  {
+    id: 'feishu-copilot-studio-harness-integration',
+    parentId: 'copilot-studio',
+    type: 'article',
+    title: {
+      zh: '飞书接入 Copilot Studio Microsoft Copilot Harness 智能体实战：架构选型、长连接桥接与图文步骤',
+      en: 'Integrating Feishu with Copilot Studio Microsoft Copilot Harness Agents: Architecture, WebSocket Bridge, and Step-by-Step Guide'
+    },
+    summary: {
+      zh: '对比 Copilot Studio Copilot harness 接入飞书的四条路线，详解 Entra 委托鉴权、WebSocket 长连接与 CardKit 流式卡片图文步骤及避坑。',
+      en: 'Compares four routes to connect Copilot Studio Microsoft Copilot harness agents to Feishu, with Entra delegated auth, WebSocket bridge, and CardKit steps.'
+    },
+    tags: ['Copilot Studio', 'Copilot Harness', 'Feishu', 'M365 Agents SDK', 'Direct-to-Engine', 'CardKit'],
+    date: '2026-12-14',
+    url: 'posts/feishu-copilot-studio-harness-integration/index.html',
+    color: '#2563eb',
+    phase: 3.7, speed: 0.84,
+    relations: ['copilot-studio-streaming-verification', 'copilot-studio-managed-runtime-alm', 'copilot-studio-vs-agent-sdk', 'copilot-studio-overview']
   }
 ];

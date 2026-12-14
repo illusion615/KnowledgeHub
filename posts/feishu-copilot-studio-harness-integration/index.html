@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-section-density="strict" data-present-i18n="strict" data-cite-links>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>飞书接入 Copilot Studio Microsoft Copilot Harness 智能体实战：架构选型、长连接桥接与图文步骤</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../assets/article.css" />
+  <link rel="stylesheet" href="../../assets/scrollbar.css" />
+  <link rel="stylesheet" href="../../assets/article-narration.css" />
+  <link rel="stylesheet" href="../../assets/article-diagram.css" />
+  <link rel="stylesheet" href="../../assets/article-figure.css" />
+  <style>
+    :root {
+      --accent: #2563eb;
+      --teal: #0d8f8c;
+    }
+    html.is-presentation-mode .section:has([data-present-step]) > .section-head {
+      display: none;
+    }
+    .hero-copy h1 {
+      font-size: clamp(2.1rem, 5vw, 3.8rem);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      max-width: 20ch;
+    }
+    .hero-panel .layer-list { position: relative; margin-top: 18px; }
+    .insight-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .insight-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .insight-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 980px) {
+      .insight-grid-3, .insight-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 680px) {
+      .insight-grid-2, .insight-grid-3, .insight-grid-4 { grid-template-columns: 1fr; }
+    }
+    .compare-table-wrap {
+      margin-top: 18px;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--line);
+      background: var(--panel);
+      padding: 6px 14px;
+      box-shadow: var(--shadow);
+    }
+    .compare-table-wrap .compare-table {
+      width: 100%;
+      min-width: 680px;
+      border-collapse: collapse;
+      margin-top: 0;
+      font-size: 0.9rem;
+    }
+    .compare-table-wrap .compare-table th {
+      text-align: left;
+      padding: 12px 14px;
+      background: rgba(15, 23, 42, 0.04);
+      border-bottom: 2px solid rgba(15, 23, 42, 0.1);
+      font-family: "Space Grotesk", "Noto Sans SC", sans-serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.04em;
+      text-transform: none;
+      color: var(--ink);
+      vertical-align: bottom;
+    }
+    .compare-table-wrap .compare-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+      line-height: 1.65;
+      color: var(--ink);
+      vertical-align: top;
+    }
+    .compare-table-wrap .compare-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .compare-table-wrap .compare-table td:first-child {
+      font-weight: 600;
+      min-width: 150px;
+    }
+    .compare-table-wrap .compare-table code,
+    .section p code,
+    .flow-copy code,
+    .insight-card code,
+    .comparison-card code,
+    .quote-block code,
+    .subsection-toggle code,
+    .subsection-content p code,
+    .bib-list code {
+      font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+      font-size: 0.84em;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.06);
+      color: var(--ink);
+    }
+    [data-theme="dark"] .compare-table-wrap {
+      background: rgba(22, 29, 38, 0.9);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    [data-theme="dark"] .compare-table-wrap .compare-table th {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.12);
+      color: var(--ink);
+    }
+    [data-theme="dark"] .compare-table-wrap .compare-table td {
+      border-color: rgba(255, 255, 255, 0.07);
+      color: var(--ink);
+    }
+    [data-theme="dark"] .compare-table-wrap .compare-table code,
+    [data-theme="dark"] .section p code,
+    [data-theme="dark"] .flow-copy code,
+    [data-theme="dark"] .insight-card code,
+    [data-theme="dark"] .comparison-card code,
+    [data-theme="dark"] .quote-block code,
+    [data-theme="dark"] .subsection-toggle code,
+    [data-theme="dark"] .subsection-content p code,
+    [data-theme="dark"] .bib-list code {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+    }
+    .timeline-list > .flow-step::before {
+      background: linear-gradient(135deg, var(--teal), #14b8a6);
+    }
+    .insight-callout {
+      border-left: 4px solid var(--teal);
+    }
+    .code-block {
+      margin: 18px 0;
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .code-block pre {
+      margin: 0;
+      padding: 20px 22px;
+      background: rgba(16, 31, 43, 0.95);
+      color: #cdd6e0;
+      font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+      font-size: 0.82rem;
+      line-height: 1.68;
+      overflow-x: auto;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+    }
+    [data-theme="dark"] .code-block pre {
+      background: rgba(0, 0, 0, 0.46);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+    .mermaid-container {
+      margin: 22px 0;
+      padding: 24px 18px;
+      border-radius: var(--radius-md);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      text-align: center;
+      overflow-x: auto;
+    }
+    .generated-diagram {
+      margin-top: 22px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+    .generated-diagram img {
+      display: block;
+      width: 100%;
+      height: auto;
+      object-fit: contain;
+    }
+    html[lang="en"] .diagram-zh,
+    html:not([lang="en"]) .diagram-en { display: none; }
+    .diagram-caption {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+    .diagram-caption a { color: var(--teal); font-weight: 600; white-space: nowrap; }
+    [data-theme="dark"] .generated-diagram {
+      background: rgba(22, 29, 38, 0.9);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    .sandbox-slot {
+      margin-top: 22px;
+      padding: 22px;
+      border-radius: var(--radius-lg);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+    .sandbox-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .sandbox-title-group h3 { margin: 10px 0 6px; font-size: 1.18rem; }
+    .sandbox-title-group p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .sandbox-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .sandbox-stage {
+      border-radius: var(--radius-md);
+      background: rgba(16, 31, 43, 0.04);
+      border: 1px solid var(--line);
+      padding: 14px;
+      overflow: hidden;
+    }
+    [data-theme="dark"] .sandbox-stage {
+      background: rgba(0, 0, 0, 0.28);
+    }
+    .sandbox-canvas {
+      display: block;
+      width: 100%;
+      max-height: 300px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <div class="backdrop" aria-hidden="true">
+      <span class="orb orb-a"></span>
+      <span class="orb orb-b"></span>
+      <span class="orb orb-c"></span>
+    </div>
+
+    <div class="site">
+      <header class="hero">
+        <div class="topbar load-in">
+          <a class="home-link" href="../../" data-zh="←" data-en="←" aria-label="返回首页">←</a>
+          <div class="brand">
+            <span class="brand-mark"></span>
+            <span data-zh="Study Room Copilot Studio" data-en="Study Room Copilot Studio">Study Room Copilot Studio</span>
+          </div>
+          <nav class="nav-links" aria-label="页面章节导航">
+            <a href="#route-selection" data-zh="为什么旧方案行不通，以及四条外部接入路线的取舍" data-en="Why Legacy Channels Fail and How to Choose Among Four Integration Routes">为什么旧方案行不通，以及四条外部接入路线的取舍</a>
+            <a href="#bridge-architecture" data-zh="飞书长连接与 Copilot Studio D2E 桥接架构拆解" data-en="Dissecting the Feishu WebSocket and Copilot Studio D2E Bridge Architecture">飞书长连接与 Copilot Studio D2E 桥接架构拆解</a>
+            <a href="#step-by-step-setup" data-zh="从零完成微软侧与飞书开放平台全流程配置（含步骤截图）" data-en="End-to-End Setup for Entra ID and Feishu Open Platform (With Screenshots)">从零完成微软侧与飞书开放平台全流程配置（含步骤截图）</a>
+            <a href="#bridge-implementation" data-zh="Bridge 核心实现代码与飞书端到端实测结果" data-en="Bridge Core Implementation and End-to-End Verification in Feishu">Bridge 核心实现代码与飞书端到端实测结果</a>
+            <a href="#pitfalls-governance" data-zh="实战避坑清单、安全边界与额度治理" data-en="Field Pitfalls, Security Boundaries, and Credit Governance">实战避坑清单、安全边界与额度治理</a>
+            <a href="#references" data-zh="权威参考信源列表" data-en="Authoritative References">权威参考信源列表</a>
+          </nav>
+        </div>
+
+        <div class="hero-grid">
+          <div class="hero-copy load-in">
+            <span class="eyebrow" data-zh="Copilot Studio Integration &amp; Field Practice" data-en="Copilot Studio Integration &amp; Field Practice">Copilot Studio Integration &amp; Field Practice</span>
+            <h1 data-zh="飞书接入 Copilot Studio Microsoft Copilot Harness 智能体实战：架构选型、长连接桥接与图文步骤" data-en="Integrating Feishu with Copilot Studio Microsoft Copilot Harness Agents: Architecture, WebSocket Bridge, and Step-by-Step Guide">飞书接入 Copilot Studio Microsoft Copilot Harness 智能体实战：架构选型、长连接桥接与图文步骤</h1>
+            <p data-zh="Microsoft Copilot Studio 的 Microsoft Copilot harness（推理循环编排运行时）暂无原生飞书与 Direct Line 通道，Power Automate 旧连接器也无法调用此类智能体 [1][2][3]。本文基于真实 Dynamics 365 CRM 智能体（AI CRM Master Agent）的端到端落地过程，先对比四条外部接入路线，再给出「Entra ID 委托鉴权 + 飞书 WebSocket 长连接 + CardKit 流式卡片」的零公网域名桥接方案、关键源码与全流程步骤截图 [4][5][6]。" data-en="Agents powered by the Microsoft Copilot harness in Microsoft Copilot Studio lack native Feishu and Direct Line channels, and the legacy Power Automate connector does not support them [1][2][3]. Grounded in a live Dynamics 365 CRM agent deployment (AI CRM Master Agent), this guide compares four integration routes and walks through a zero-public-domain bridge built with Entra ID delegated auth, Feishu WebSocket long connections, and CardKit streaming cards, complete with code and screenshots [4][5][6].">Microsoft Copilot Studio 的 Microsoft Copilot harness（推理循环编排运行时）暂无原生飞书与 Direct Line 通道，Power Automate 旧连接器也无法调用此类智能体 [1][2][3]。本文基于真实 Dynamics 365 CRM 智能体（AI CRM Master Agent）的端到端落地过程，先对比四条外部接入路线，再给出「Entra ID 委托鉴权 + 飞书 WebSocket 长连接 + CardKit 流式卡片」的零公网域名桥接方案、关键源码与全流程步骤截图 [4][5][6]。</p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#route-selection" data-zh="阅读核心章节" data-en="Explore Core Chapters">阅读核心章节</a>
+              <a class="button button-secondary" href="#bridge-architecture" data-zh="飞书长连接与 Copilot Studio D2E 桥接架构拆解" data-en="Dissecting the Feishu WebSocket and Copilot Studio D2E Bridge Architecture">飞书长连接与 Copilot Studio D2E 桥接架构拆解</a>
+            </div>
+          </div>
+
+          <aside class="hero-panel load-in">
+            <span class="panel-label" data-zh="实战架构与交付摘要" data-en="Implementation &amp; Delivery Brief">实战架构与交付摘要</span>
+            <h2 data-zh="零公网域名打通飞书与 Copilot Harness 流式对话" data-en="Connect Feishu to Copilot Harness Streaming Without a Public Domain">零公网域名打通飞书与 Copilot Harness 流式对话</h2>
+            <p data-zh="通过轻量 Bridge 连接飞书长连接网关与 Copilot Studio Direct-to-Engine（D2E）端点，完整保留推理步骤、MCP 工具调用与用户级数据隔离 [4][5]。" data-en="A lightweight Bridge links Feishu's persistent WebSocket gateway to the Copilot Studio Direct-to-Engine (D2E) endpoint, preserving reasoning cues, MCP tool calls, and per-user data isolation [4][5].">通过轻量 Bridge 连接飞书长连接网关与 Copilot Studio Direct-to-Engine（D2E）端点，完整保留推理步骤、MCP 工具调用与用户级数据隔离 [4][5]。</p>
+            <ul class="layer-list">
+              <li><span class="layer-number">1</span><span data-zh="路线边界清晰 — 对比 M365 Agents SDK（S2S / Delegated）、MCP/A2A 预览通道与 Workflow Agent Node 四条路径 [2][3][4]" data-en="Clear Route Boundaries — Compares M365 Agents SDK (S2S / Delegated), MCP/A2A preview channels, and Workflow Agent Node [2][3][4]">路线边界清晰 — 对比 M365 Agents SDK（S2S / Delegated）、MCP/A2A 预览通道与 Workflow Agent Node 四条路径 [2][3][4]</span></li>
+              <li><span class="layer-number">2</span><span data-zh="端到端图文步骤 — 覆盖 Entra ID 应用注册、飞书自建应用、6 项权限导入、长连接订阅与发布上线 [4][5]" data-en="Illustrated Walkthrough — Covers Entra ID registration, Feishu custom app, 6 permission scopes, WebSocket events, and release [4][5]">端到端图文步骤 — 覆盖 Entra ID 应用注册、飞书自建应用、6 项权限导入、长连接订阅与发布上线 [4][5]</span></li>
+              <li><span class="layer-number">3</span><span data-zh="实测流式体验 — 飞书 CardKit 增量渲染 Skill 加载、Dataverse MCP 查询过程与结构化商机分析卡片 [5][6]" data-en="Verified Streaming UX — Feishu CardKit streams Skill loading, Dataverse MCP queries, and structured CRM pipeline cards [5][6]">实测流式体验 — 飞书 CardKit 增量渲染 Skill 加载、Dataverse MCP 查询过程与结构化商机分析卡片 [5][6]</span></li>
+            </ul>
+          </aside>
+        </div>
+        <div class="hero-metrics load-in">
+          <div class="metric">
+            <div class="metric-label" data-zh="飞书权限集" data-en="Required Feishu Scopes">飞书权限集</div>
+            <strong>6 项</strong>
+            <span data-zh="覆盖收发私聊、群 @ 消息、图片/文件上传与 CardKit v1 流式更新 [5]" data-en="Covers DM/group mentions, file uploads, and CardKit v1 streaming updates [5]">覆盖收发私聊、群 @ 消息、图片/文件上传与 CardKit v1 流式更新 [5]</span>
+          </div>
+          <div class="metric">
+            <div class="metric-label" data-zh="飞书事件应答上限" data-en="Feishu Event ACK SLA">飞书事件应答上限</div>
+            <strong>&lt;= 3 秒</strong>
+            <span data-zh="收到 im.message.receive_v1 须 3 秒内返回，推理与 MCP 查询转入异步队列 [5]" data-en="Must ACK im.message.receive_v1 within 3 seconds while offloading reasoning asynchronously [5]">收到 im.message.receive_v1 须 3 秒内返回，推理与 MCP 查询转入异步队列 [5]</span>
+          </div>
+          <div class="metric">
+            <div class="metric-label" data-zh="D2E 鉴权模式" data-en="D2E Auth Modes">D2E 鉴权模式</div>
+            <strong>2 种</strong>
+            <span data-zh="Copilot harness 同时支持 Delegated 用户委托与 S2S 应用身份（标准版仅支持委托） [4]" data-en="Copilot harness supports both Delegated and S2S app-only auth (Standard harness supports Delegated only) [4]">Copilot harness 同时支持 Delegated 用户委托与 S2S 应用身份（标准版仅支持委托） [4]</span>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section id="route-selection" class="section" data-reveal data-present-title-zh="为什么旧方案行不通，以及四条外部接入路线的取舍" data-present-title-en="Why Legacy Channels Fail and How to Choose Among Four Integration Routes">
+          <div class="section-head">
+            <p class="section-kicker">01 / Channel Constraints and Route Selection</p>
+            <h2 data-zh="1. 为什么旧方案行不通，以及四条外部接入路线的取舍" data-en="1. Why Legacy Channels Fail and How to Choose Among Four Integration Routes">1. 为什么旧方案行不通，以及四条外部接入路线的取舍</h2>
+            <p data-zh="将 Copilot Studio 智能体接入飞书之前，首要工作是确认目标智能体所运行的编排运行时（Harness） [1]。Copilot Studio 提供 Standard harness 与 &lt;strong&gt;Microsoft Copilot harness&lt;/strong&gt; 两类运行时：前者依赖预设主题与固定规划，后者基于持续推理循环（Thought -&amp;gt; Action -&amp;gt; Observe -&amp;gt; Decide），原生支持 Markdown Skills、长期 Memory 与托管代码沙箱（Agent Sandbox），在本地克隆的 &lt;code&gt;settings.mcs.yml&lt;/code&gt; 中表现为 &lt;code&gt;recognizer.kind: CLICopilotRecognizer&lt;/code&gt; [1][6]。通道开放范围直接受运行时制约——Microsoft Copilot harness 目前仅支持 Microsoft Copilot、Teams 个人私聊、Demo/Web 嵌入与预览版 MCP/A2A 通道；传统 &lt;strong&gt;Native App（Direct Line）&lt;/strong&gt; 与所有第三方 IM 通道均不可用，Power Automate 中的旧版 &lt;em&gt;Microsoft Copilot Studio&lt;/em&gt; 连接器同样不支持调用此类智能体 [2][3]。" data-en="Before connecting a Copilot Studio agent to Feishu, confirm which orchestration harness powers the agent [1]. Copilot Studio runs agents on either the Standard harness or the &lt;strong&gt;Microsoft Copilot harness&lt;/strong&gt;: the latter executes a continuous reasoning loop (Thought -&amp;gt; Action -&amp;gt; Observe -&amp;gt; Decide) with native Markdown Skills, persistent Memory, and an Agent Sandbox, identified locally in &lt;code&gt;settings.mcs.yml&lt;/code&gt; by &lt;code&gt;recognizer.kind: CLICopilotRecognizer&lt;/code&gt; [1][6]. Publishing channels depend directly on the harness: the Microsoft Copilot harness currently supports Microsoft Copilot, Teams personal chat, Demo/Web embedding, and preview MCP/A2A channels, whereas &lt;strong&gt;Native App (Direct Line)&lt;/strong&gt;, third-party IM channels, and the legacy Power Automate &lt;em&gt;Microsoft Copilot Studio&lt;/em&gt; connector are unavailable [2][3].">将 Copilot Studio 智能体接入飞书之前，首要工作是确认目标智能体所运行的编排运行时（Harness） [1]。Copilot Studio 提供 Standard harness 与 <strong>Microsoft Copilot harness</strong> 两类运行时：前者依赖预设主题与固定规划，后者基于持续推理循环（Thought -&gt; Action -&gt; Observe -&gt; Decide），原生支持 Markdown Skills、长期 Memory 与托管代码沙箱（Agent Sandbox），在本地克隆的 <code>settings.mcs.yml</code> 中表现为 <code>recognizer.kind: CLICopilotRecognizer</code> [1][6]。通道开放范围直接受运行时制约——Microsoft Copilot harness 目前仅支持 Microsoft Copilot、Teams 个人私聊、Demo/Web 嵌入与预览版 MCP/A2A 通道；传统 <strong>Native App（Direct Line）</strong> 与所有第三方 IM 通道均不可用，Power Automate 中的旧版 <em>Microsoft Copilot Studio</em> 连接器同样不支持调用此类智能体 [2][3]。</p>
+          </div>
+
+          <p data-zh="在缺少原生通道的约束下，外部 IM 接入 Microsoft Copilot harness 智能体共有四条官方支持的工程路线。下表按鉴权模式、流式体验、个人数据权限与成熟度汇总取舍边界 [2][3][4]：" data-en="Without a native Feishu channel, four officially supported integration paths exist for Microsoft Copilot harness agents. The matrix below compares their authentication models, streaming support, user-scoped data access, and maturity [2][3][4]:">在缺少原生通道的约束下，外部 IM 接入 Microsoft Copilot harness 智能体共有四条官方支持的工程路线。下表按鉴权模式、流式体验、个人数据权限与成熟度汇总取舍边界 [2][3][4]：</p>
+<div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="为什么旧方案行不通，以及四条外部接入路线的取舍：对比矩阵" data-step-title-en="Why Legacy Channels Fail and How to Choose Among Four Integration Routes: Comparison Matrix" data-present-title-zh="为什么旧方案行不通，以及四条外部接入路线的取舍：对比矩阵" data-present-title-en="Why Legacy Channels Fail and How to Choose Among Four Integration Routes: Comparison Matrix" data-step-label="01 / Channel Constraints and Route Selection" data-step-label-en="01 / Channel Constraints and Route Selection" data-present-i18n-invariant="label"><table class="simple-table compare-table">
+<thead>
+<tr>
+<th data-zh="接入路线" data-en="Integration Route">接入路线</th>
+<th data-zh="底层协议与入口" data-en="Protocol &amp;amp; Endpoint">底层协议与入口</th>
+<th data-zh="鉴权模型" data-en="Auth Model">鉴权模型</th>
+<th data-zh="多轮对话与流式推送" data-en="Multi-Turn &amp;amp; Streaming">多轮对话与流式推送</th>
+<th data-zh="访问个人 M365 / CRM 数据" data-en="Per-User M365 / CRM Data">访问个人 M365 / CRM 数据</th>
+<th data-zh="适用场景与边界" data-en="Best Fit &amp;amp; Constraints">适用场景与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-zh="&lt;strong&gt;方案 A1：M365 Agents SDK（S2S 模式）&lt;/strong&gt;" data-en="&lt;strong&gt;Route A1: M365 Agents SDK (S2S)&lt;/strong&gt;"><strong>方案 A1：M365 Agents SDK（S2S 模式）</strong></td>
+<td data-zh="Direct-to-Engine SSE（&lt;code&gt;CopilotStudioClient&lt;/code&gt;） [4]" data-en="Direct-to-Engine SSE (&lt;code&gt;CopilotStudioClient&lt;/code&gt;) [4]">Direct-to-Engine SSE（<code>CopilotStudioClient</code>） [4]</td>
+<td data-zh="Application 权限 &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt;（服务端持凭据） [4]" data-en="Application &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt; (backend credential) [4]">Application 权限 <code>CopilotStudio.Copilots.Invoke</code>（服务端持凭据） [4]</td>
+<td data-zh="原生 SSE 流式，支持工具步骤与增量正文 [4][6]" data-en="Native SSE streaming with tool cues and deltas [4][6]">原生 SSE 流式，支持工具步骤与增量正文 [4][6]</td>
+<td data-zh="不支持（Agent 须设为 &lt;code&gt;No authentication&lt;/code&gt;，工具仅限共享账号） [4]" data-en="No (agent requires &lt;code&gt;No authentication&lt;/code&gt;; shared-account tools only) [4]">不支持（Agent 须设为 <code>No authentication</code>，工具仅限共享账号） [4]</td>
+<td data-zh="公共知识库、共享工单查询等飞书免登场景；需配 DLP 关闭匿名 Web 通道 [4]" data-en="Shared knowledge bases or public lookups with zero Feishu sign-in; lock down anonymous web channels via DLP [4]">公共知识库、共享工单查询等飞书免登场景；需配 DLP 关闭匿名 Web 通道 [4]</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;方案 A2：M365 Agents SDK（Delegated 模式）&lt;/strong&gt;" data-en="&lt;strong&gt;Route A2: M365 Agents SDK (Delegated)&lt;/strong&gt;"><strong>方案 A2：M365 Agents SDK（Delegated 模式）</strong></td>
+<td data-zh="Direct-to-Engine SSE（&lt;code&gt;CopilotStudioClient&lt;/code&gt;） [4]" data-en="Direct-to-Engine SSE (&lt;code&gt;CopilotStudioClient&lt;/code&gt;) [4]">Direct-to-Engine SSE（<code>CopilotStudioClient</code>） [4]</td>
+<td data-zh="Delegated 权限 &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt;（每用户绑定 Entra 令牌） [4]" data-en="Delegated &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt; (per-user Entra token) [4]">Delegated 权限 <code>CopilotStudio.Copilots.Invoke</code>（每用户绑定 Entra 令牌） [4]</td>
+<td data-zh="原生 SSE 流式，支持工具步骤、思考链与附件 [4][6]" data-en="Native SSE streaming with steps, thoughts, and files [4][6]">原生 SSE 流式，支持工具步骤、思考链与附件 [4][6]</td>
+<td data-zh="&lt;strong&gt;完整支持&lt;/strong&gt;（按登录员工身份过滤 Dataverse / 日历 / SharePoint） [4]" data-en="&lt;strong&gt;Full support&lt;/strong&gt; (enforces signed-in user scope across Dataverse, Calendar, SharePoint) [4]"><strong>完整支持</strong>（按登录员工身份过滤 Dataverse / 日历 / SharePoint） [4]</td>
+<td data-zh="&lt;strong&gt;CRM 助手、个人日程与敏感业务查询首选&lt;/strong&gt;；无需修改 Agent 现有认证设置 [4]" data-en="&lt;strong&gt;Primary choice for CRM, calendar, and scoped data&lt;/strong&gt;; requires no auth downgrade on the agent [4]"><strong>CRM 助手、个人日程与敏感业务查询首选</strong>；无需修改 Agent 现有认证设置 [4]</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;方案 B：MCP / A2A Client 通道&lt;/strong&gt;" data-en="&lt;strong&gt;Route B: MCP / A2A Client Channel&lt;/strong&gt;"><strong>方案 B：MCP / A2A Client 通道</strong></td>
+<td data-zh="远程 MCP Server 或 A2A HTTPS 端点 [2]" data-en="Remote MCP Server or A2A HTTPS endpoint [2]">远程 MCP Server 或 A2A HTTPS 端点 [2]</td>
+<td data-zh="仅 Delegated OAuth 授权码（&lt;code&gt;MCS.InvokeAsMCP&lt;/code&gt; / &lt;code&gt;MCS.InvokeAsA2A&lt;/code&gt;） [2]" data-en="Delegated OAuth code only (&lt;code&gt;MCS.InvokeAsMCP&lt;/code&gt; / &lt;code&gt;MCS.InvokeAsA2A&lt;/code&gt;) [2]">仅 Delegated OAuth 授权码（<code>MCS.InvokeAsMCP</code> / <code>MCS.InvokeAsA2A</code>） [2]</td>
+<td data-zh="取决于上层 MCP/A2A 宿主客户端实现 [2]" data-en="Depends on upstream MCP/A2A host client [2]">取决于上层 MCP/A2A 宿主客户端实现 [2]</td>
+<td data-zh="支持（随请求透传签名用户身份） [2]" data-en="Yes (forwards signed-in user identity) [2]">支持（随请求透传签名用户身份） [2]</td>
+<td data-zh="Preview，仅限 Early Release 环境；适合飞书后端已有自建 Agent 编排器时复用 [2]" data-en="Preview (Early Release environments only); best when Feishu already fronts a custom MCP/A2A orchestrator [2]">Preview，仅限 Early Release 环境；适合飞书后端已有自建 Agent 编排器时复用 [2]</td>
+</tr>
+<tr>
+<td data-zh="&lt;strong&gt;方案 C：Copilot Studio Workflow + Agent Node&lt;/strong&gt;" data-en="&lt;strong&gt;Route C: Copilot Studio Workflow + Agent Node&lt;/strong&gt;"><strong>方案 C：Copilot Studio Workflow + Agent Node</strong></td>
+<td data-zh="Workflow HTTP Trigger 调 Agent Node [3]" data-en="Workflow HTTP Trigger calling Agent Node [3]">Workflow HTTP Trigger 调 Agent Node [3]</td>
+<td data-zh="HTTP Trigger 鉴权 + Workflow 连接凭据 [3]" data-en="HTTP Trigger auth + Workflow connection credentials [3]">HTTP Trigger 鉴权 + Workflow 连接凭据 [3]</td>
+<td data-zh="不适合实时流式多轮；适合异步单轮产出报告或文件 [3]" data-en="Not suited for live streaming chat; ideal for async batch reports [3]">不适合实时流式多轮；适合异步单轮产出报告或文件 [3]</td>
+<td data-zh="取决于 Workflow 连接器配置 [3]" data-en="Depends on workflow connector bindings [3]">取决于 Workflow 连接器配置 [3]</td>
+<td data-zh="替代不可用的 Power Automate 旧连接器，用于“飞书下发任务 -&amp;gt; 跑完回传” [3]" data-en="Replaces the unsupported Power Automate connector for fire-and-notify automations [3]">替代不可用的 Power Automate 旧连接器，用于“飞书下发任务 -&gt; 跑完回传” [3]</td>
+</tr>
+</tbody>
+</table></div>
+<p data-zh="本次落地目标是 &lt;strong&gt;Wells D365 Dev&lt;/strong&gt; 环境中的 &lt;strong&gt;AI CRM Master Agent&lt;/strong&gt;：它配置了 &lt;code&gt;authenticationMode: Integrated&lt;/code&gt;，底层挂载 &lt;strong&gt;Microsoft Dataverse MCP Server&lt;/strong&gt; 与 &lt;strong&gt;Meeting Management MCP Server&lt;/strong&gt;，指令明确要求「仅按当前登录用户过滤 &lt;code&gt;_ownerid_value&lt;/code&gt; 商机记录与个人日历空闲时段」。如果降级为 S2S 无认证模式，个人商机隔离与日历 MCP 都会失效；因此本实战采用 &lt;strong&gt;方案 A2（M365 Agents SDK + Delegated 用户委托）&lt;/strong&gt;。" data-en="Our target workload is &lt;strong&gt;AI CRM Master Agent&lt;/strong&gt; in the &lt;strong&gt;Wells D365 Dev&lt;/strong&gt; environment. It runs with &lt;code&gt;authenticationMode: Integrated&lt;/code&gt; and calls the &lt;strong&gt;Microsoft Dataverse MCP Server&lt;/strong&gt; plus the &lt;strong&gt;Meeting Management MCP Server&lt;/strong&gt;, enforcing &lt;code&gt;_ownerid_value&lt;/code&gt; scoping and personal calendar availability checks for the signed-in seller. Downgrading to S2S &lt;code&gt;No authentication&lt;/code&gt; would break per-user CRM and calendar access, making &lt;strong&gt;Route A2 (M365 Agents SDK + Delegated user auth)&lt;/strong&gt; the decisive architecture.">本次落地目标是 <strong>Wells D365 Dev</strong> 环境中的 <strong>AI CRM Master Agent</strong>：它配置了 <code>authenticationMode: Integrated</code>，底层挂载 <strong>Microsoft Dataverse MCP Server</strong> 与 <strong>Meeting Management MCP Server</strong>，指令明确要求「仅按当前登录用户过滤 <code>_ownerid_value</code> 商机记录与个人日历空闲时段」。如果降级为 S2S 无认证模式，个人商机隔离与日历 MCP 都会失效；因此本实战采用 <strong>方案 A2（M365 Agents SDK + Delegated 用户委托）</strong>。</p>
+
+          <div class="quote-block insight-callout">
+            <strong data-zh="不要沿用 Direct Line 凭证或 Power Automate 旧连接器" data-en="Do Not Reuse Direct Line Credentials or Legacy Power Automate Connectors">不要沿用 Direct Line 凭证或 Power Automate 旧连接器</strong>
+            <span data-zh="官方渠道表将 Microsoft Copilot harness 下的 Native App（Direct Line）标记为不可用，且明确禁止混用 Web Chat / Direct Line 密钥与 Microsoft 365 Agents SDK 凭据；同时，微软已明确说明 Microsoft Copilot harness 均支持 Delegated 与 S2S，而传统 Standard harness 在 D2E SDK 中仅支持 Delegated [2][4]。" data-en="Official channel matrices mark Native App (Direct Line) unavailable for the Microsoft Copilot harness and warn against mixing Web Chat / Direct Line secrets with Microsoft 365 Agents SDK credentials; notably, the Microsoft Copilot harness supports both Delegated and S2S on D2E, whereas the Standard harness supports Delegated only [2][4].">官方渠道表将 Microsoft Copilot harness 下的 Native App（Direct Line）标记为不可用，且明确禁止混用 Web Chat / Direct Line 密钥与 Microsoft 365 Agents SDK 凭据；同时，微软已明确说明 Microsoft Copilot harness 均支持 Delegated 与 S2S，而传统 Standard harness 在 D2E SDK 中仅支持 Delegated [2][4]。</span>
+          </div>
+        </section>
+
+        <section id="bridge-architecture" class="section" data-reveal data-present-title-zh="飞书长连接与 Copilot Studio D2E 桥接架构拆解" data-present-title-en="Dissecting the Feishu WebSocket and Copilot Studio D2E Bridge Architecture">
+          <div class="section-head">
+            <p class="section-kicker">02 / Bridge Architecture and Stream Contract</p>
+            <h2 data-zh="2. 飞书长连接与 Copilot Studio D2E 桥接架构拆解" data-en="2. Dissecting the Feishu WebSocket and Copilot Studio D2E Bridge Architecture">2. 飞书长连接与 Copilot Studio D2E 桥接架构拆解</h2>
+            <p data-zh="为了在本地开发机或内网服务器即可直接联调、免去公网域名、HTTPS 证书和加解密回调配置，我们在飞书与 Copilot Studio 之间引入一个无框架依赖的 Node.js / TypeScript &lt;strong&gt;Bridge 中间件&lt;/strong&gt;。飞书侧使用官方 SDK 的 &lt;strong&gt;WebSocket 长连接（&lt;code&gt;WSClient&lt;/code&gt;）&lt;/strong&gt; 主动出站订阅 &lt;code&gt;im.message.receive_v1&lt;/code&gt; 事件，回复阶段调用 &lt;strong&gt;CardKit v1&lt;/strong&gt; 开启 &lt;code&gt;streaming_mode&lt;/code&gt; 实时刷新卡片；微软侧则通过 &lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt; 消费 Direct-to-Engine 的 Server-Sent Events（SSE）活动流 [4][5][6]。" data-en="To run locally or inside a private network without a public domain, TLS termination, or webhook encryption boilerplate, we place a lightweight Node.js / TypeScript &lt;strong&gt;Bridge&lt;/strong&gt; between Feishu and Copilot Studio. On the Feishu side, the official SDK's &lt;strong&gt;WebSocket persistent connection (&lt;code&gt;WSClient&lt;/code&gt;)&lt;/strong&gt; establishes an outbound channel for &lt;code&gt;im.message.receive_v1&lt;/code&gt; events and streams replies through &lt;strong&gt;CardKit v1&lt;/strong&gt; (&lt;code&gt;streaming_mode: true&lt;/code&gt;); on the Microsoft side, &lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt; consumes the Direct-to-Engine Server-Sent Events (SSE) activity stream [4][5][6].">为了在本地开发机或内网服务器即可直接联调、免去公网域名、HTTPS 证书和加解密回调配置，我们在飞书与 Copilot Studio 之间引入一个无框架依赖的 Node.js / TypeScript <strong>Bridge 中间件</strong>。飞书侧使用官方 SDK 的 <strong>WebSocket 长连接（<code>WSClient</code>）</strong> 主动出站订阅 <code>im.message.receive_v1</code> 事件，回复阶段调用 <strong>CardKit v1</strong> 开启 <code>streaming_mode</code> 实时刷新卡片；微软侧则通过 <code>@microsoft/agents-copilotstudio-client</code> 消费 Direct-to-Engine 的 Server-Sent Events（SSE）活动流 [4][5][6]。</p>
+          </div>
+
+          <figure class="sr-figure generated-diagram is-inline-svg" data-present-step data-present-surface="unframed" data-step-title="飞书与 Copilot Studio Microsoft Copilot Harness 端到端桥接架构" data-step-title-en="End-to-End Bridge Architecture: Feishu to Copilot Studio Microsoft Copilot Harness" data-present-title-zh="飞书与 Copilot Studio Microsoft Copilot Harness 端到端桥接架构" data-present-title-en="End-to-End Bridge Architecture: Feishu to Copilot Studio Microsoft Copilot Harness" data-step-label="02 / Bridge Architecture and Stream Contract" data-step-label-en="02 / Bridge Architecture and Stream Contract" data-present-i18n-invariant="label">
+            <svg class="sr-figure-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1460 670" role="img" aria-labelledby="feishu-copilot-bridge-arch-1-title feishu-copilot-bridge-arch-1-desc"><title id="feishu-copilot-bridge-arch-1-title">飞书与 Copilot Studio Microsoft Copilot Harness 端到端桥接架构</title><desc id="feishu-copilot-bridge-arch-1-desc">architecture topology with 9 nodes and 9 edges</desc><defs><marker id="feishu-copilot-bridge-arch-1-arrow" markerWidth="10" markerHeight="10" refX="8.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1,1 L8.5,4 L1,7" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g data-group-id="feishu-plane"><rect x="36" y="24" width="1388" height="190" rx="16" fill="var(--fig-group-bg-1, rgba(255, 250, 244, 0.72))" stroke="var(--fig-group-border, rgba(23, 36, 48, 0.11))" stroke-width="1.25"/><path d="M 52 25 H 1408" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.6))" stroke-width="1"/><line x1="36" y1="70" x2="1424" y2="70" stroke="var(--fig-group-divider, rgba(23,36,48,0.08))" stroke-width="1"/><circle cx="58" cy="48" r="4.5" fill="var(--fig-role-accent-bar, #ea580c)"/><text class="sr-zh" x="70" y="53" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)">1. 飞书客户端与开放平台平面（Feishu Interaction &amp; Open Platform）</text><text class="sr-en" x="70" y="53" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)">1. Feishu Client &amp; Open Platform Plane</text></g><g data-group-id="bridge-plane"><rect x="36" y="240" width="1388" height="190" rx="16" fill="var(--fig-group-bg-2, rgba(244, 248, 252, 0.72))" stroke="var(--fig-group-border, rgba(23, 36, 48, 0.11))" stroke-width="1.25"/><path d="M 52 241 H 1408" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.6))" stroke-width="1"/><line x1="36" y1="286" x2="1424" y2="286" stroke="var(--fig-group-divider, rgba(23,36,48,0.08))" stroke-width="1"/><circle cx="58" cy="264" r="4.5" fill="var(--fig-role-blue-bar, #2563eb)"/><text class="sr-zh" x="70" y="269" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-blue-text, #1e3a8a)">2. 本地 / 企业 Bridge 中间件平面（Node.js / TypeScript Bridge）</text><text class="sr-en" x="70" y="269" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-blue-text, #1e3a8a)">2. Local / Enterprise Bridge Middleware Plane</text></g><g data-group-id="copilot-plane"><rect x="36" y="456" width="1388" height="190" rx="16" fill="var(--fig-group-bg-3, rgba(248, 245, 252, 0.72))" stroke="var(--fig-group-border, rgba(23, 36, 48, 0.11))" stroke-width="1.25"/><path d="M 52 457 H 1408" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.6))" stroke-width="1"/><line x1="36" y1="502" x2="1424" y2="502" stroke="var(--fig-group-divider, rgba(23,36,48,0.08))" stroke-width="1"/><circle cx="58" cy="480" r="4.5" fill="var(--fig-role-violet-bar, #7c3aed)"/><text class="sr-zh" x="70" y="485" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)">3. Microsoft Copilot Studio 运行与数据平面（Harness Runtime &amp; Data）</text><text class="sr-en" x="70" y="485" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)">3. Microsoft Copilot Studio Runtime &amp; Data Plane</text></g><g data-edge-id="edge-1"><path d="M 463 142 L 550 142" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="463" cy="142" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-2"><path d="M 730 190 L 730 217 Q 730 227 720 227 L 293 227 Q 283 227 283 237 L 283 310" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="730" cy="190" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-3"><path d="M 463 358 L 550 358" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="463" cy="358" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-4"><path d="M 730 406 L 730 433 Q 730 443 720 443 L 293 443 Q 283 443 283 453 L 283 526" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="730" cy="406" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-5"><path d="M 463 574 L 550 574" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="463" cy="574" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-6"><path d="M 910 574 L 997 574" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="910" cy="574" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-7"><path d="M 730 526 L 730 449 Q 730 439 740 439 L 1167 439 Q 1177 439 1177 429 L 1177 406" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="730" cy="526" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-8"><path d="M 1177 310 L 1177 190" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="1177" cy="310" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-edge-id="edge-9"><path d="M 1177 190 L 1177 197.7 Q 1177 204 1170.7 204 L 289.3 204 Q 283 204 283 197.7 L 283 190" fill="none" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#feishu-copilot-bridge-arch-1-arrow)"/><circle cx="1177" cy="190" r="3.2" fill="var(--fig-port-fill, #ffffff)" stroke="var(--fig-edge-stroke, #5b6b7c)" stroke-width="1.6"/></g><g data-node-id="feishu-client"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-feishu-client"><rect x="103" y="94" width="360" height="96" rx="13"/></clipPath></defs><rect x="103" y="94" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="103" y="94" width="360" height="96" rx="13" fill="var(--fig-role-accent-fill, rgba(255, 122, 0, 0.09))" stroke="var(--fig-role-accent-stroke, rgba(234, 88, 12, 0.48))" stroke-width="1.35"/><rect x="103" y="94" width="4.5" height="96" fill="var(--fig-role-accent-bar, #ea580c)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-feishu-client)"/><line x1="115" y1="95" x2="451" y2="95" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)"><tspan x="285" y="137">飞书客户端（单聊 / 群聊 @Bot）</tspan></text><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="285" y="158">发起自然语言请求、接收流式卡片与沙箱附件</tspan></text></g><g class="sr-en"><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-accent-text, #9a3412)"><tspan x="285" y="137">Feishu Client (DM / Group @Bot)</tspan></text><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="285" y="158">Sends prompts; renders streaming cards and files</tspan></text></g></g><g data-node-id="feishu-ws"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-feishu-ws"><rect x="550" y="94" width="360" height="96" rx="13"/></clipPath></defs><rect x="550" y="94" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="550" y="94" width="360" height="96" rx="13" fill="var(--fig-role-teal-fill, rgba(13, 143, 140, 0.09))" stroke="var(--fig-role-teal-stroke, rgba(13, 143, 140, 0.46))" stroke-width="1.35"/><rect x="550" y="94" width="4.5" height="96" fill="var(--fig-role-teal-bar, #0d8f8c)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-feishu-ws)"/><line x1="562" y1="95" x2="898" y2="95" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-teal-text, #115e59)"><tspan x="732" y="137">开放平台 WebSocket 长连接网关</tspan></text><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="732" y="158">免公网域名推送 im.message.receive_v1 事件</tspan></text></g><g class="sr-en"><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-teal-text, #115e59)"><tspan x="732" y="137">Open Platform WebSocket Gateway</tspan></text><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="732" y="158">Pushes im.message.receive_v1 without public URL</tspan></text></g></g><g data-node-id="feishu-cardkit"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-feishu-cardkit"><rect x="997" y="94" width="360" height="96" rx="13"/></clipPath></defs><rect x="997" y="94" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="997" y="94" width="360" height="96" rx="13" fill="var(--fig-role-teal-fill, rgba(13, 143, 140, 0.09))" stroke="var(--fig-role-teal-stroke, rgba(13, 143, 140, 0.46))" stroke-width="1.35"/><rect x="997" y="94" width="4.5" height="96" fill="var(--fig-role-teal-bar, #0d8f8c)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-feishu-cardkit)"/><line x1="1009" y1="95" x2="1345" y2="95" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-teal-text, #115e59)"><tspan x="1179" y="137">CardKit v1 流式卡片与文件 API</tspan></text><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1179" y="158">streaming_mode 增量刷新 Markdown，结束关闭流式</tspan></text></g><g class="sr-en"><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-teal-text, #115e59)"><tspan x="1179" y="137">CardKit v1 Streaming &amp; File API</tspan></text><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1179" y="158">Streams Markdown updates; closes streaming_mode</tspan></text></g></g><g data-node-id="bridge-ingress"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-bridge-ingress"><rect x="103" y="310" width="360" height="96" rx="13"/></clipPath></defs><rect x="103" y="310" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="103" y="310" width="360" height="96" rx="13" fill="var(--fig-role-amber-fill, rgba(217, 119, 6, 0.09))" stroke="var(--fig-role-amber-stroke, rgba(217, 119, 6, 0.44))" stroke-width="1.35"/><rect x="103" y="310" width="4.5" height="96" fill="var(--fig-role-amber-bar, #d97706)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-bridge-ingress)"/><line x1="115" y1="311" x2="451" y2="311" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="285" y="353">事件幂等去重与 &lt;3s 异步派发</tspan></text><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="285" y="374">按 message_id 去重并立刻 ACK，隔离长推理延迟</tspan></text></g><g class="sr-en"><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="285" y="353">Idempotent Dedupe &amp; &lt;3s Async ACK</tspan></text><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="285" y="374">Deduplicates message_id and ACKs within 3s SLA</tspan></text></g></g><g data-node-id="bridge-auth"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-bridge-auth"><rect x="550" y="310" width="360" height="96" rx="13"/></clipPath></defs><rect x="550" y="310" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="550" y="310" width="360" height="96" rx="13" fill="var(--fig-role-rose-fill, rgba(225, 29, 72, 0.08))" stroke="var(--fig-role-rose-stroke, rgba(225, 29, 72, 0.48))" stroke-width="1.35"/><rect x="550" y="310" width="4.5" height="96" fill="var(--fig-role-rose-bar, #e11d48)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-bridge-auth)"/><line x1="562" y1="311" x2="898" y2="311" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="732" y="353">Entra ID 令牌治理（Delegated / S2S）</tspan></text><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="732" y="374">MSAL 缓存按用户委托或 S2S 获取 Invoke 令牌</tspan></text></g><g class="sr-en"><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="732" y="353">Entra ID Auth (Delegated / S2S)</tspan></text><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="732" y="374">Acquires CopilotStudio.Copilots.Invoke JWT via MSAL</tspan></text></g></g><g data-node-id="bridge-stream"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-bridge-stream"><rect x="997" y="310" width="360" height="96" rx="13"/></clipPath></defs><rect x="997" y="310" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="997" y="310" width="360" height="96" rx="13" fill="var(--fig-role-amber-fill, rgba(217, 119, 6, 0.09))" stroke="var(--fig-role-amber-stroke, rgba(217, 119, 6, 0.44))" stroke-width="1.35"/><rect x="997" y="310" width="4.5" height="96" fill="var(--fig-role-amber-bar, #d97706)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-bridge-stream)"/><line x1="1009" y1="311" x2="1345" y2="311" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="1179" y="353">会话映射与 SSE Activity 流解析</tspan></text><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1179" y="374">chat_id:thread ↔ conv_id；拆分步骤、思考与正文</tspan></text></g><g class="sr-en"><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-amber-text, #78350f)"><tspan x="1179" y="353">Session Map &amp; SSE Activity Parser</tspan></text><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1179" y="374">Maps thread to conv_id; parses steps and deltas</tspan></text></g></g><g data-node-id="d2e-endpoint"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-d2e-endpoint"><rect x="103" y="526" width="360" height="96" rx="13"/></clipPath></defs><rect x="103" y="526" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="103" y="526" width="360" height="96" rx="13" fill="var(--fig-role-teal-fill, rgba(13, 143, 140, 0.09))" stroke="var(--fig-role-teal-stroke, rgba(13, 143, 140, 0.46))" stroke-width="1.35"/><rect x="103" y="526" width="4.5" height="96" fill="var(--fig-role-teal-bar, #0d8f8c)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-d2e-endpoint)"/><line x1="115" y1="527" x2="451" y2="527" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-teal-text, #115e59)"><tspan x="285" y="569">Direct-to-Engine 3p 运行时端点</tspan></text><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="285" y="590">agenticruntime/3p/.../bots/&lt;schema&gt;?api-version=1</tspan></text></g><g class="sr-en"><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-teal-text, #115e59)"><tspan x="285" y="569">Direct-to-Engine 3p Endpoint</tspan></text><text x="285" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="285" y="590">agenticruntime/3p/.../bots/&lt;schema&gt;?api-version=1</tspan></text></g></g><g data-node-id="copilot-harness"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-copilot-harness"><rect x="550" y="526" width="360" height="96" rx="13"/></clipPath></defs><rect x="550" y="526" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="550" y="526" width="360" height="96" rx="13" fill="var(--fig-role-rose-fill, rgba(225, 29, 72, 0.08))" stroke="var(--fig-role-rose-stroke, rgba(225, 29, 72, 0.48))" stroke-width="1.35"/><rect x="550" y="526" width="4.5" height="96" fill="var(--fig-role-rose-bar, #e11d48)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-copilot-harness)"/><line x1="562" y1="527" x2="898" y2="527" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="732" y="569">Microsoft Copilot Harness 推理循环</tspan></text><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="732" y="590">Thought → Action → Observe；驱动 Skills 与沙箱</tspan></text></g><g class="sr-en"><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-rose-text, #9f1239)"><tspan x="732" y="569">Microsoft Copilot Harness Loop</tspan></text><text x="732" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="732" y="590">Thought-Action-Observe loop with Skills &amp; Sandbox</tspan></text></g></g><g data-node-id="dataverse-mcp"><defs><clipPath id="feishu-copilot-bridge-arch-1-clip-dataverse-mcp"><rect x="997" y="526" width="360" height="96" rx="13"/></clipPath></defs><rect x="997" y="526" width="360" height="96" rx="13" fill="var(--fig-node-bg, rgba(255,255,255,0.94))"/><rect x="997" y="526" width="360" height="96" rx="13" fill="var(--fig-role-violet-fill, rgba(124, 58, 237, 0.08))" stroke="var(--fig-role-violet-stroke, rgba(139, 92, 246, 0.42))" stroke-width="1.35"/><rect x="997" y="526" width="4.5" height="96" fill="var(--fig-role-violet-bar, #7c3aed)" clip-path="url(#feishu-copilot-bridge-arch-1-clip-dataverse-mcp)"/><line x1="1009" y1="527" x2="1345" y2="527" stroke="var(--fig-node-top-glow, rgba(255,255,255,0.85))" stroke-width="1"/><g class="sr-zh"><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)"><tspan x="1179" y="569">Dataverse MCP、日历与连接智能体</tspan></text><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1179" y="590">按签名用户范围读写商机、拜访记录与日程</tspan></text></g><g class="sr-en"><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--fig-role-violet-text, #4c1d95)"><tspan x="1179" y="569">Dataverse MCP, Calendar &amp; Connected Agents</tspan></text><text x="1179" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="11.5" font-weight="500" fill="var(--fig-text-muted, #52616d)"><tspan x="1179" y="590">Scoped CRM records, activities &amp; calendar tools</tspan></text></g></g><g class="sr-edge-labels"><g class="sr-zh"><rect x="474" y="115" width="66" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="507" y="130" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">用户提问</text></g><g class="sr-en"><rect x="478" y="115" width="58" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="507" y="130" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Prompt</text></g><g class="sr-zh"><rect x="395" y="216" width="88" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="439" y="231" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">WS 事件推送</text></g><g class="sr-en"><rect x="404" y="216" width="71" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="439" y="231" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">WS Event</text></g><g class="sr-zh"><rect x="474" y="331" width="66" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="507" y="346" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">获取令牌</text></g><g class="sr-en"><rect x="474" y="331" width="66" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="507" y="346" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Get JWT</text></g><g><rect x="378" y="432" width="123" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="439" y="447" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Bearer JWT + SSE</text></g><g class="sr-zh"><rect x="459" y="547" width="97" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="507" y="562" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">启动/续接会话</text></g><g class="sr-en"><rect x="464" y="547" width="87" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="507" y="562" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Turn Stream</text></g><g class="sr-zh"><rect x="903" y="547" width="103" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="954" y="562" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">工具与知识调用</text></g><g class="sr-en"><rect x="900" y="547" width="108" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="954" y="562" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Tool / MCP Call</text></g><g class="sr-zh"><rect x="963" y="428" width="116" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1021" y="443" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">流式 Activity 回传</text></g><g class="sr-en"><rect x="969" y="428" width="104" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1021" y="443" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Activity Stream</text></g><g class="sr-zh"><rect x="1132" y="216" width="91" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1177" y="231" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">节流刷新卡片</text></g><g class="sr-en"><rect x="1126" y="216" width="103" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="1177" y="231" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Throttled Patch</text></g><g class="sr-zh"><rect x="697" y="193" width="66" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="730" y="208" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">渲染结果</text></g><g class="sr-en"><rect x="678" y="193" width="105" height="22" rx="7" fill="var(--fig-edge-label-bg, rgba(252, 247, 240, 0.95))" stroke="var(--fig-edge-label-border, rgba(23, 36, 48, 0.12))" stroke-width="1"/><text x="730" y="208" text-anchor="middle" font-family="Space Grotesk, Noto Sans SC, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="var(--fig-text-muted, #52616d)">Rendered Reply</text></g></g></svg>
+            <figcaption class="diagram-caption"><span data-zh="图 1：三层桥接拓扑。飞书开放平台经 WebSocket 将消息推送到 Bridge；Bridge 在 3 秒内完成幂等去重与异步应答，按用户取出 Entra ID 委托令牌调用 D2E 3p 端点，并将推理步骤与增量正文节流写入 CardKit 流式卡片 [4][5][6]。" data-en="Figure 1: Three-plane bridge topology. Feishu pushes messages over WebSocket to the Bridge, which deduplicates and ACKs within 3 seconds, acquires a per-user Entra delegated JWT to stream from the D2E 3p endpoint, and throttles updates into a Feishu CardKit streaming card [4][5][6].">图 1：三层桥接拓扑。飞书开放平台经 WebSocket 将消息推送到 Bridge；Bridge 在 3 秒内完成幂等去重与异步应答，按用户取出 Entra ID 委托令牌调用 D2E 3p 端点，并将推理步骤与增量正文节流写入 CardKit 流式卡片 [4][5][6]。</span><a href="./media/feishu-copilot-bridge-arch.drawio" download data-zh="下载 .drawio" data-en="Download .drawio">下载 .drawio</a></figcaption>
+          </figure>
+
+          <div class="insight-grid insight-grid-3" data-present-step data-present-surface="unframed" data-step-title="Bridge 中间件的三个核心运行时契约" data-step-title-en="Three Core Runtime Contracts in the Bridge" data-present-title-zh="Bridge 中间件的三个核心运行时契约" data-present-title-en="Three Core Runtime Contracts in the Bridge" data-step-label="02 / Bridge Architecture and Stream Contract" data-step-label-en="02 / Bridge Architecture and Stream Contract" data-present-i18n-invariant="label">
+            <article class="insight-card">
+              <span class="card-index">01</span>
+              <h3 data-zh="D2E 3p 端点 URL 与预检契约" data-en="D2E 3p Endpoint URL &amp;amp; Preflight Contract">D2E 3p 端点 URL 与预检契约</h3>
+              <p data-zh="在 Copilot Studio &lt;strong&gt;Channels -&amp;gt; App&lt;/strong&gt; 中可直接复制 Connection String；若从环境元数据推导，Prod 云将 32 位无连字符的 &lt;code&gt;EnvironmentId&lt;/code&gt; 按 &lt;strong&gt;30 + 2&lt;/strong&gt; 位拆分拼接主机名，且无论 Agent 是否启用认证都&lt;strong&gt;不得删去路径中的 &lt;code&gt;/authenticated/&lt;/code&gt;&lt;/strong&gt; [4][6]。" data-en="Copy the Connection String from &lt;strong&gt;Channels -&amp;gt; App&lt;/strong&gt;, or derive it from metadata by splitting the 32-hex &lt;code&gt;EnvironmentId&lt;/code&gt; into &lt;strong&gt;30 + 2&lt;/strong&gt; segments for Prod cloud—never strip &lt;code&gt;/authenticated/&lt;/code&gt; from the path even when the agent uses No authentication [4][6].">在 Copilot Studio <strong>Channels -&gt; App</strong> 中可直接复制 Connection String；若从环境元数据推导，Prod 云将 32 位无连字符的 <code>EnvironmentId</code> 按 <strong>30 + 2</strong> 位拆分拼接主机名，且无论 Agent 是否启用认证都<strong>不得删去路径中的 <code>/authenticated/</code></strong> [4][6]。</p>
+            </article>
+            <article class="insight-card">
+              <span class="card-index">02</span>
+              <h3 data-zh="SSE 活动流四类载荷分流" data-en="Four-Way SSE Activity Stream Classification">SSE 活动流四类载荷分流</h3>
+              <p data-zh="Copilot harness 的 &lt;code&gt;/3p&lt;/code&gt; 流每个轮次会连续产出多条活动：思考链在 &lt;code&gt;entities[].type === &amp;quot;thought&amp;quot;&lt;/code&gt;，工具/技能执行提示在 &lt;code&gt;channelData.streamType === &amp;quot;informative&amp;quot;&lt;/code&gt;，增量正文在 &lt;code&gt;type === &amp;quot;typing&amp;quot;&lt;/code&gt;，终态回复与沙箱文件在 &lt;code&gt;type === &amp;quot;message&amp;quot;&lt;/code&gt; 与 &lt;code&gt;attachments[]&lt;/code&gt;；&lt;code&gt;turn.complete&lt;/code&gt; 等协议事件必须过滤 [4][6]。" data-en="Each &lt;code&gt;/3p&lt;/code&gt; turn emits multiple activity types: chain-of-thought in &lt;code&gt;entities[].type === &amp;quot;thought&amp;quot;&lt;/code&gt;, tool/skill status cues in &lt;code&gt;channelData.streamType === &amp;quot;informative&amp;quot;&lt;/code&gt;, cumulative answer deltas in &lt;code&gt;type === &amp;quot;typing&amp;quot;&lt;/code&gt;, and final text/files in &lt;code&gt;type === &amp;quot;message&amp;quot;&lt;/code&gt; and &lt;code&gt;attachments[]&lt;/code&gt;; protocol notifications such as &lt;code&gt;turn.complete&lt;/code&gt; must be filtered out [4][6].">Copilot harness 的 <code>/3p</code> 流每个轮次会连续产出多条活动：思考链在 <code>entities[].type === &quot;thought&quot;</code>，工具/技能执行提示在 <code>channelData.streamType === &quot;informative&quot;</code>，增量正文在 <code>type === &quot;typing&quot;</code>，终态回复与沙箱文件在 <code>type === &quot;message&quot;</code> 与 <code>attachments[]</code>；<code>turn.complete</code> 等协议事件必须过滤 [4][6]。</p>
+            </article>
+            <article class="insight-card">
+              <span class="card-index">03</span>
+              <h3 data-zh="飞书 3 秒 ACK 与 CardKit 终态收口" data-en="Feishu 3s ACK &amp;amp; CardKit Finalization">飞书 3 秒 ACK 与 CardKit 终态收口</h3>
+              <p data-zh="飞书长连接要求事件回调在 3 秒内返回，否则触发重复投递；Bridge 必须按 &lt;code&gt;message_id&lt;/code&gt; 去重并立即异步派发。流式输出按 350ms 节流调用 &lt;code&gt;cardElement.content&lt;/code&gt;，轮次结束时必须调用 &lt;code&gt;card.settings&lt;/code&gt; 将 &lt;code&gt;streaming_mode&lt;/code&gt; 设为 &lt;code&gt;false&lt;/code&gt;，否则卡片无法转发且无法响应后续交互 [5]。" data-en="Feishu WebSocket handlers must return within 3 seconds or trigger retries; the Bridge deduplicates on &lt;code&gt;message_id&lt;/code&gt; and dispatches asynchronously. Stream updates throttle &lt;code&gt;cardElement.content&lt;/code&gt; at 350 ms, and completion must call &lt;code&gt;card.settings&lt;/code&gt; with &lt;code&gt;streaming_mode: false&lt;/code&gt; so users can forward or interact with the card [5].">飞书长连接要求事件回调在 3 秒内返回，否则触发重复投递；Bridge 必须按 <code>message_id</code> 去重并立即异步派发。流式输出按 350ms 节流调用 <code>cardElement.content</code>，轮次结束时必须调用 <code>card.settings</code> 将 <code>streaming_mode</code> 设为 <code>false</code>，否则卡片无法转发且无法响应后续交互 [5]。</p>
+            </article>
+          </div>
+
+          <div class="subsection-accordion" data-present-step data-present-surface="unframed" data-step-title="飞书长连接与 Copilot Studio D2E 桥接架构拆解：展开详解" data-step-title-en="Dissecting the Feishu WebSocket and Copilot Studio D2E Bridge Architecture: Deep Dive" data-present-title-zh="飞书长连接与 Copilot Studio D2E 桥接架构拆解：展开详解" data-present-title-en="Dissecting the Feishu WebSocket and Copilot Studio D2E Bridge Architecture: Deep Dive" data-step-label="02 / Bridge Architecture and Stream Contract" data-step-label-en="02 / Bridge Architecture and Stream Contract" data-present-i18n-invariant="label">
+            <article class="subsection-item is-open" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="true">
+                <span data-zh="两种鉴权模式在飞书中的用户体验与边界对照" data-en="Comparing Delegated vs. S2S User Experience and Security Boundaries in Feishu">两种鉴权模式在飞书中的用户体验与边界对照</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="实际项目中，Bridge 代码只需切换 MSAL 客户端类型即可在 Delegated 与 S2S 间切换，二者的运行时边界差异如下 [4]：" data-en="In practice, switching between Delegated and S2S only swaps the MSAL client inside the Bridge, yet their security and capability boundaries differ sharply [4]:">实际项目中，Bridge 代码只需切换 MSAL 客户端类型即可在 Delegated 与 S2S 间切换，二者的运行时边界差异如下 [4]：</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="comparison-grid section-grid-spaced" data-present-step data-present-surface="unframed" data-step-title="Delegated 用户委托模式 vs S2S 服务端应用模式" data-step-title-en="Delegated User Mode vs. S2S Application Mode" data-present-title-zh="Delegated 用户委托模式 vs S2S 服务端应用模式" data-present-title-en="Delegated User Mode vs. S2S Application Mode" data-step-label="02 / Bridge Architecture and Stream Contract" data-step-label-en="02 / Bridge Architecture and Stream Contract" data-present-i18n-invariant="label">
+            <article class="comparison-card next">
+              <span class="comparison-label" data-zh="方案 A2：Delegated 用户委托（本实战采用）" data-en="Route A2: Delegated User Auth (Used in This Guide)">方案 A2：Delegated 用户委托（本实战采用）</span>
+              <h3 data-zh="首次在飞书完成一次微软设备码 / OAuth 绑定" data-en="One-Time Microsoft Device-Code or OAuth Sign-In from Feishu">首次在飞书完成一次微软设备码 / OAuth 绑定</h3>
+              <p data-zh="Bridge 以飞书 &lt;code&gt;open_id&lt;/code&gt; 为槽位隔离 MSAL Token 缓存。员工首次提问时，机器人回复设备码链接与验证码，登录一次后长期静默刷新。Dataverse MCP、日历与 SharePoint 严格遵循该员工本人的 Entra ID 权限，Agent 本身保持 &lt;code&gt;Authenticate with Microsoft&lt;/code&gt; 无需降级 [4]。" data-en="The Bridge isolates MSAL token caches per Feishu &lt;code&gt;open_id&lt;/code&gt;. On first use, the bot replies with a device-code URL and code; after one sign-in, tokens refresh silently. Dataverse MCP, Calendar, and SharePoint strictly enforce the employee's Entra identity while keeping &lt;code&gt;Authenticate with Microsoft&lt;/code&gt; intact [4].">Bridge 以飞书 <code>open_id</code> 为槽位隔离 MSAL Token 缓存。员工首次提问时，机器人回复设备码链接与验证码，登录一次后长期静默刷新。Dataverse MCP、日历与 SharePoint 严格遵循该员工本人的 Entra ID 权限，Agent 本身保持 <code>Authenticate with Microsoft</code> 无需降级 [4]。</p>
+            </article>
+            <article class="comparison-card next">
+              <span class="comparison-label" data-zh="方案 A1：S2S 服务端应用（App-Only）" data-en="Route A1: S2S App-Only Mode">方案 A1：S2S 服务端应用（App-Only）</span>
+              <h3 data-zh="飞书员工零登录，由 Bridge 后端凭据统一调用" data-en="Zero Microsoft Sign-In for Feishu Users via Backend Credential">飞书员工零登录，由 Bridge 后端凭据统一调用</h3>
+              <p data-zh="使用 &lt;code&gt;ConfidentialClientApplication&lt;/code&gt; 获取应用级 &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt; 令牌。前提是 Agent 必须设为 &lt;code&gt;No authentication&lt;/code&gt; 并在 &lt;strong&gt;Share&lt;/strong&gt; 面板显式共享给该应用的服务主体；所有工具只能使用共享账号连接，且必须在 Bridge 自行实现飞书侧白名单与频控，并用 DLP 封堵非预期匿名 Web 渠道 [4]。" data-en="Uses &lt;code&gt;ConfidentialClientApplication&lt;/code&gt; for an app-only &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt; token. Requires setting the agent to &lt;code&gt;No authentication&lt;/code&gt;, explicitly sharing the agent with the app's Service Principal, using shared-account tool connections only, enforcing Feishu allowlists in the Bridge, and blocking unwanted anonymous web channels via DLP [4].">使用 <code>ConfidentialClientApplication</code> 获取应用级 <code>CopilotStudio.Copilots.Invoke</code> 令牌。前提是 Agent 必须设为 <code>No authentication</code> 并在 <strong>Share</strong> 面板显式共享给该应用的服务主体；所有工具只能使用共享账号连接，且必须在 Bridge 自行实现飞书侧白名单与频控，并用 DLP 封堵非预期匿名 Web 渠道 [4]。</p>
+            </article>
+          </div>
+        </section>
+
+        <section id="step-by-step-setup" class="section" data-reveal data-present-title-zh="从零完成微软侧与飞书开放平台全流程配置（含步骤截图）" data-present-title-en="End-to-End Setup for Entra ID and Feishu Open Platform (With Screenshots)">
+          <div class="section-head">
+            <p class="section-kicker">03 / Step-by-Step Setup: Entra ID and Feishu Open Platform</p>
+            <h2 data-zh="3. 从零完成微软侧与飞书开放平台全流程配置（含步骤截图）" data-en="3. End-to-End Setup for Entra ID and Feishu Open Platform (With Screenshots)">3. 从零完成微软侧与飞书开放平台全流程配置（含步骤截图）</h2>
+            <p data-zh="整个配置过程分为「微软侧定位 Agent 与建应用注册」和「飞书开放平台建机器人、导权限、配长连接与发布」两段。每一步均经过实际环境验证，所有真实凭据仅保留在本地 &lt;code&gt;.env&lt;/code&gt;，不提交代码库。" data-en="Configuration splits into two tracks: inspecting the target agent and registering the Entra ID app on the Microsoft side, followed by creating, authorizing, connecting, and publishing the Feishu bot. Every step below was verified live, with all secrets confined strictly to a local &lt;code&gt;.env&lt;/code&gt; file.">整个配置过程分为「微软侧定位 Agent 与建应用注册」和「飞书开放平台建机器人、导权限、配长连接与发布」两段。每一步均经过实际环境验证，所有真实凭据仅保留在本地 <code>.env</code>，不提交代码库。</p>
+          </div>
+
+          <div class="subsection-accordion" data-present-step data-present-surface="unframed" data-step-title="从零完成微软侧与飞书开放平台全流程配置（含步骤截图）：展开详解" data-step-title-en="End-to-End Setup for Entra ID and Feishu Open Platform (With Screenshots): Deep Dive" data-present-title-zh="从零完成微软侧与飞书开放平台全流程配置（含步骤截图）：展开详解" data-present-title-en="End-to-End Setup for Entra ID and Feishu Open Platform (With Screenshots): Deep Dive" data-step-label="03 / Step-by-Step Setup: Entra ID and Feishu Open Platform" data-step-label-en="03 / Step-by-Step Setup: Entra ID and Feishu Open Platform" data-present-i18n-invariant="label">
+            <article class="subsection-item is-open" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="true">
+                <span data-zh="第一阶段：核验 Copilot Studio Agent 元数据并创建 Entra ID 应用注册" data-en="Phase 1: Inspect Agent Metadata and Create the Entra ID App Registration">第一阶段：核验 Copilot Studio Agent 元数据并创建 Entra ID 应用注册</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="先通过 Power Platform CLI（&lt;code&gt;pac&lt;/code&gt; 版本需高于 &lt;code&gt;2.9.3&lt;/code&gt;）确认目标环境的 &lt;code&gt;Environment ID&lt;/code&gt;、目标 Agent 的 &lt;code&gt;Bot ID&lt;/code&gt; 与 &lt;code&gt;schemaName&lt;/code&gt;，并核实其确为 Microsoft Copilot harness（&lt;code&gt;CLICopilotRecognizer&lt;/code&gt;）且处于 &lt;code&gt;Published&lt;/code&gt; 状态 [6]：" data-en="First use the Power Platform CLI (&lt;code&gt;pac&lt;/code&gt; &amp;gt; &lt;code&gt;2.9.3&lt;/code&gt;) to retrieve the target &lt;code&gt;Environment ID&lt;/code&gt;, &lt;code&gt;Bot ID&lt;/code&gt;, and &lt;code&gt;schemaName&lt;/code&gt;, verifying that the agent uses &lt;code&gt;CLICopilotRecognizer&lt;/code&gt; and is published [6]:">先通过 Power Platform CLI（<code>pac</code> 版本需高于 <code>2.9.3</code>）确认目标环境的 <code>Environment ID</code>、目标 Agent 的 <code>Bot ID</code> 与 <code>schemaName</code>，并核实其确为 Microsoft Copilot harness（<code>CLICopilotRecognizer</code>）且处于 <code>Published</code> 状态 [6]：</p>
+<div class="code-block"><pre><code class="language-bash"># 1. 列出 Power Platform 环境并找到目标环境 ID（示例：Wells D365 Dev）
+pac env list
+
+# 2. 列出目标环境中的已发布智能体，记录目标 Bot ID
+pac copilot list --environment &lt;environment-id&gt;
+
+# 3. 克隆智能体到本地临时目录，核对 settings.mcs.yml 中的 schemaName、authenticationMode 与 recognizer.kind
+pac copilot clone --bot &lt;bot-id&gt; --environment &lt;environment-id&gt; --output-dir ./agent-inspect</code></pre></div>
+<p data-zh="从克隆产物 &lt;code&gt;settings.mcs.yml&lt;/code&gt; 与 &lt;code&gt;.mcs/conn.json&lt;/code&gt; 中提取出四个核心参数：&lt;code&gt;TenantId&lt;/code&gt;、&lt;code&gt;EnvironmentId&lt;/code&gt;、&lt;code&gt;schemaName&lt;/code&gt;（示例为 &lt;code&gt;Default_draft_jN9SRB&lt;/code&gt;）以及 &lt;code&gt;recognizer.kind: CLICopilotRecognizer&lt;/code&gt;。随后在同租户 Entra ID 中创建 Public Client 应用注册，授予 &lt;strong&gt;Power Platform API（App ID: &lt;code&gt;8578e004-a5c6-46e7-913e-12f58912df43&lt;/code&gt;）&lt;/strong&gt; 的委托权限 &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt;（Scope ID: &lt;code&gt;204440d3-c1d0-4826-b570-99eb6f5e2aeb&lt;/code&gt;）以及 Microsoft Graph 的 &lt;code&gt;User.Read&lt;/code&gt; 与 &lt;code&gt;offline_access&lt;/code&gt;，并由租户管理员完成同意 [4]：" data-en="Extract &lt;code&gt;TenantId&lt;/code&gt;, &lt;code&gt;EnvironmentId&lt;/code&gt;, &lt;code&gt;schemaName&lt;/code&gt; (e.g., &lt;code&gt;Default_draft_jN9SRB&lt;/code&gt;), and &lt;code&gt;recognizer.kind: CLICopilotRecognizer&lt;/code&gt; from &lt;code&gt;settings.mcs.yml&lt;/code&gt; and &lt;code&gt;.mcs/conn.json&lt;/code&gt;. Next, create a single-tenant Public Client app registration in Microsoft Entra ID with delegated &lt;code&gt;CopilotStudio.Copilots.Invoke&lt;/code&gt; on &lt;strong&gt;Power Platform API&lt;/strong&gt; (&lt;code&gt;8578e004-a5c6-46e7-913e-12f58912df43&lt;/code&gt;, scope &lt;code&gt;204440d3-c1d0-4826-b570-99eb6f5e2aeb&lt;/code&gt;), plus Graph &lt;code&gt;User.Read&lt;/code&gt; and &lt;code&gt;offline_access&lt;/code&gt;, then grant admin consent [4]:">从克隆产物 <code>settings.mcs.yml</code> 与 <code>.mcs/conn.json</code> 中提取出四个核心参数：<code>TenantId</code>、<code>EnvironmentId</code>、<code>schemaName</code>（示例为 <code>Default_draft_jN9SRB</code>）以及 <code>recognizer.kind: CLICopilotRecognizer</code>。随后在同租户 Entra ID 中创建 Public Client 应用注册，授予 <strong>Power Platform API（App ID: <code>8578e004-a5c6-46e7-913e-12f58912df43</code>）</strong> 的委托权限 <code>CopilotStudio.Copilots.Invoke</code>（Scope ID: <code>204440d3-c1d0-4826-b570-99eb6f5e2aeb</code>）以及 Microsoft Graph 的 <code>User.Read</code> 与 <code>offline_access</code>，并由租户管理员完成同意 [4]：</p>
+<div class="code-block"><pre><code class="language-bash"># 创建单租户 Public Client 应用注册（支持设备码流）
+APP_ID=$(az ad app create \
+  --display-name &quot;Feishu-CRM-Master-Agent-Demo&quot; \
+  --sign-in-audience &quot;AzureADMyOrg&quot; \
+  --is-fallback-public-client true \
+  --public-client-redirect-uris &quot;http://localhost&quot; \
+  --required-resource-accesses '[
+    {
+      &quot;resourceAppId&quot;: &quot;8578e004-a5c6-46e7-913e-12f58912df43&quot;,
+      &quot;resourceAccess&quot;: [
+        {&quot;id&quot;: &quot;204440d3-c1d0-4826-b570-99eb6f5e2aeb&quot;, &quot;type&quot;: &quot;Scope&quot;}
+      ]
+    },
+    {
+      &quot;resourceAppId&quot;: &quot;00000003-0000-0000-c000-000000000000&quot;,
+      &quot;resourceAccess&quot;: [
+        {&quot;id&quot;: &quot;e1fe6dd8-ba31-4d61-89e7-88639da4683d&quot;, &quot;type&quot;: &quot;Scope&quot;},
+        {&quot;id&quot;: &quot;7427e0e9-2fba-42fe-b0c0-848c9e6a8182&quot;, &quot;type&quot;: &quot;Scope&quot;}
+      ]
+    }
+  ]' --query appId -o tsv)
+
+# 创建服务主体并执行管理员同意（需租户管理员权限）
+az ad sp create --id &quot;$APP_ID&quot; -o none
+az ad app permission admin-consent --id &quot;$APP_ID&quot;</code></pre></div>
+              </div>
+            </article>
+            <article class="subsection-item" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="false">
+                <span data-zh="第二阶段：飞书开放平台创建机器人应用、配置权限与长连接发布" data-en="Phase 2: Create, Authorize, Connect, and Release the Feishu Bot App">第二阶段：飞书开放平台创建机器人应用、配置权限与长连接发布</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="登录飞书开放平台开发者后台（&lt;code&gt;https://open.feishu.cn/app&lt;/code&gt;）。若所在企业网络拦截了 &lt;code&gt;accounts.doubao.com&lt;/code&gt; 导致默认登录页报网络错误，可直接使用带 &lt;code&gt;idp_direct=3&amp;amp;no_trap=1&lt;/code&gt; 的直达登录地址绕过静默单点检测：&lt;code&gt;https://accounts.feishu.cn/accounts/page/login?app_id=7&amp;amp;idp_direct=3&amp;amp;no_trap=1&amp;amp;redirect_uri=https%3A%2F%2Fopen.feishu.cn%2Fapp&lt;/code&gt;。按以下五步完成飞书侧配置 [5]：" data-en="Sign in to the Feishu Open Platform Developer Console (&lt;code&gt;https://open.feishu.cn/app&lt;/code&gt;). If your corporate network blocks &lt;code&gt;accounts.doubao.com&lt;/code&gt; and breaks the default SSO probe, bypass it directly with &lt;code&gt;https://accounts.feishu.cn/accounts/page/login?app_id=7&amp;amp;idp_direct=3&amp;amp;no_trap=1&amp;amp;redirect_uri=https%3A%2F%2Fopen.feishu.cn%2Fapp&lt;/code&gt;. Complete the five steps below [5]:">登录飞书开放平台开发者后台（<code>https://open.feishu.cn/app</code>）。若所在企业网络拦截了 <code>accounts.doubao.com</code> 导致默认登录页报网络错误，可直接使用带 <code>idp_direct=3&amp;no_trap=1</code> 的直达登录地址绕过静默单点检测：<code>https://accounts.feishu.cn/accounts/page/login?app_id=7&amp;idp_direct=3&amp;no_trap=1&amp;redirect_uri=https%3A%2F%2Fopen.feishu.cn%2Fapp</code>。按以下五步完成飞书侧配置 [5]：</p>
+              </div>
+            </article>
+          </div>
+
+          <ol class="flow-list" data-present-step data-present-surface="unframed" data-step-title="飞书开放平台五步上线流程" data-step-title-en="Five-Step Feishu Open Platform Setup Flow" data-present-title-zh="飞书开放平台五步上线流程" data-present-title-en="Five-Step Feishu Open Platform Setup Flow" data-step-label="03 / Step-by-Step Setup: Entra ID and Feishu Open Platform" data-step-label-en="03 / Step-by-Step Setup: Entra ID and Feishu Open Platform" data-present-i18n-invariant="label">
+            <li class="flow-step">
+              <div class="flow-copy">
+                <strong data-zh="步骤 1 · 创建企业自建应用" data-en="Step 1 · Create Custom App">步骤 1 · 创建企业自建应用</strong>
+                <p data-zh="在开发者后台首页选择 &lt;strong&gt;Create Custom App&lt;/strong&gt;，填写应用名称（如 &lt;code&gt;AI CRM Master Bot&lt;/code&gt;）与简介并创建；进入左侧 &lt;strong&gt;Credentials &amp;amp; Basic Info&lt;/strong&gt; 复制 &lt;code&gt;App ID&lt;/code&gt; 与 &lt;code&gt;App Secret&lt;/code&gt; 写入本地 &lt;code&gt;.env&lt;/code&gt;。" data-en="In the Developer Console, click &lt;strong&gt;Create Custom App&lt;/strong&gt;, enter a name (e.g., &lt;code&gt;AI CRM Master Bot&lt;/code&gt;) and description, then copy &lt;code&gt;App ID&lt;/code&gt; and &lt;code&gt;App Secret&lt;/code&gt; from &lt;strong&gt;Credentials &amp;amp; Basic Info&lt;/strong&gt; into your local &lt;code&gt;.env&lt;/code&gt;.">在开发者后台首页选择 <strong>Create Custom App</strong>，填写应用名称（如 <code>AI CRM Master Bot</code>）与简介并创建；进入左侧 <strong>Credentials &amp; Basic Info</strong> 复制 <code>App ID</code> 与 <code>App Secret</code> 写入本地 <code>.env</code>。</p>
+              </div>
+            </li>
+            <li class="flow-step">
+              <div class="flow-copy">
+                <strong data-zh="步骤 2 · 开启 Bot 机器人能力" data-en="Step 2 · Enable Bot Capability">步骤 2 · 开启 Bot 机器人能力</strong>
+                <p data-zh="在 &lt;strong&gt;Add Features&lt;/strong&gt; 页面找到 &lt;strong&gt;Bot&lt;/strong&gt; 卡片并点击 &lt;strong&gt;Add&lt;/strong&gt;，确认左侧菜单出现 &lt;strong&gt;Bot&lt;/strong&gt; 配置项，使应用能够在私聊与群聊中收发消息。" data-en="Under &lt;strong&gt;Add Features&lt;/strong&gt;, click &lt;strong&gt;Add&lt;/strong&gt; on the &lt;strong&gt;Bot&lt;/strong&gt; card and confirm &lt;strong&gt;Bot&lt;/strong&gt; appears in the left menu so the app can interact in DMs and group chats.">在 <strong>Add Features</strong> 页面找到 <strong>Bot</strong> 卡片并点击 <strong>Add</strong>，确认左侧菜单出现 <strong>Bot</strong> 配置项，使应用能够在私聊与群聊中收发消息。</p>
+              </div>
+            </li>
+            <li class="flow-step">
+              <div class="flow-copy">
+                <strong data-zh="步骤 3 · 批量导入 6 项核心权限" data-en="Step 3 · Batch Import 6 Core Permission Scopes">步骤 3 · 批量导入 6 项核心权限</strong>
+                <p data-zh="打开 &lt;strong&gt;Permissions &amp;amp; Scopes -&amp;gt; Batch import/export scopes&lt;/strong&gt;，一次性导入收发消息、私聊/群 @ 只读、附件上传与 CardKit 流式卡片更新共 6 项 Tenant Token 权限并确认添加。" data-en="Open &lt;strong&gt;Permissions &amp;amp; Scopes -&amp;gt; Batch import/export scopes&lt;/strong&gt; and import the 6 Tenant Token scopes covering messaging, DM/group-mention reads, file resources, and CardKit streaming updates.">打开 <strong>Permissions &amp; Scopes -&gt; Batch import/export scopes</strong>，一次性导入收发消息、私聊/群 @ 只读、附件上传与 CardKit 流式卡片更新共 6 项 Tenant Token 权限并确认添加。</p>
+              </div>
+            </li>
+            <li class="flow-step">
+              <div class="flow-copy">
+                <strong data-zh="步骤 4 · 先启本地 Bridge 再保存长连接与订阅事件" data-en="Step 4 · Start Local Bridge Before Saving WebSocket Mode">步骤 4 · 先启本地 Bridge 再保存长连接与订阅事件</strong>
+                <p data-zh="飞书保存长连接模式时会实时校验是否已有活跃 SDK 客户端在线。先在本地终端执行 &lt;code&gt;npm start&lt;/code&gt; 看到 &lt;code&gt;[ws] ws client ready&lt;/code&gt;，再在 &lt;strong&gt;Events &amp;amp; Callbacks -&amp;gt; Event Configuration&lt;/strong&gt; 选择 &lt;strong&gt;Receive events through persistent connection&lt;/strong&gt; 保存，并点击 &lt;strong&gt;Add Events&lt;/strong&gt; 勾选 &lt;code&gt;im.message.receive_v1&lt;/code&gt;（v2.0）。" data-en="Feishu validates an active SDK WebSocket connection before saving persistent mode. Run &lt;code&gt;npm start&lt;/code&gt; locally until &lt;code&gt;[ws] ws client ready&lt;/code&gt; appears, then select &lt;strong&gt;Receive events through persistent connection&lt;/strong&gt; under &lt;strong&gt;Events &amp;amp; Callbacks -&amp;gt; Event Configuration&lt;/strong&gt;, save, and add &lt;code&gt;im.message.receive_v1&lt;/code&gt; (v2.0).">飞书保存长连接模式时会实时校验是否已有活跃 SDK 客户端在线。先在本地终端执行 <code>npm start</code> 看到 <code>[ws] ws client ready</code>，再在 <strong>Events &amp; Callbacks -&gt; Event Configuration</strong> 选择 <strong>Receive events through persistent connection</strong> 保存，并点击 <strong>Add Events</strong> 勾选 <code>im.message.receive_v1</code>（v2.0）。</p>
+              </div>
+            </li>
+            <li class="flow-step">
+              <div class="flow-copy">
+                <strong data-zh="步骤 5 · 创建并发布 1.0.0 版本" data-en="Step 5 · Create and Release Version 1.0.0">步骤 5 · 创建并发布 1.0.0 版本</strong>
+                <p data-zh="点击顶部 &lt;strong&gt;Create Version&lt;/strong&gt;，填写版本号 &lt;code&gt;1.0.0&lt;/code&gt;、移动端/桌面端默认能力选 &lt;code&gt;Bot&lt;/code&gt;、设置可见范围后点击 &lt;strong&gt;Save -&amp;gt; Publish&lt;/strong&gt;。个人版或限 5 人以内的小范围自建应用可免审即时生效。" data-en="Click &lt;strong&gt;Create Version&lt;/strong&gt;, set version &lt;code&gt;1.0.0&lt;/code&gt;, default desktop/mobile feature to &lt;code&gt;Bot&lt;/code&gt;, configure availability, and click &lt;strong&gt;Save -&amp;gt; Publish&lt;/strong&gt;. Personal edition or small-scope apps auto-approve immediately.">点击顶部 <strong>Create Version</strong>，填写版本号 <code>1.0.0</code>、移动端/桌面端默认能力选 <code>Bot</code>、设置可见范围后点击 <strong>Save -&gt; Publish</strong>。个人版或限 5 人以内的小范围自建应用可免审即时生效。</p>
+              </div>
+            </li>
+          </ol>
+
+          <p data-zh="用于步骤 3 批量导入的权限 JSON 清单（直接粘贴至 &lt;strong&gt;Batch import/export scopes -&amp;gt; Import&lt;/strong&gt; 编辑器即可） [5]：" data-en="Copy-ready JSON payload for Step 3 (&lt;strong&gt;Batch import/export scopes -&amp;gt; Import&lt;/strong&gt;) [5]:">用于步骤 3 批量导入的权限 JSON 清单（直接粘贴至 <strong>Batch import/export scopes -&gt; Import</strong> 编辑器即可） [5]：</p>
+
+          <div class="code-block"><pre><code class="language-json">{
+  &quot;scopes&quot;: {
+    &quot;tenant&quot;: [
+      &quot;im:message&quot;,
+      &quot;im:message:send_as_bot&quot;,
+      &quot;im:message.p2p_msg:readonly&quot;,
+      &quot;im:message.group_at_msg:readonly&quot;,
+      &quot;im:resource&quot;,
+      &quot;cardkit:card:write&quot;
+    ],
+    &quot;user&quot;: []
+  }
+}</code></pre></div>
+
+          <p data-zh="以下五张脱敏实景截图依次对应步骤 1 至步骤 5 在飞书开发者后台的关键核验画面：" data-en="The five sanitized screenshots below show the expected Developer Console states across Steps 1 through 5:">以下五张脱敏实景截图依次对应步骤 1 至步骤 5 在飞书开发者后台的关键核验画面：</p>
+<figure class="generated-diagram">
+  <img src="./media/step-01-create-app.jpg" alt="步骤 1：飞书开发者后台创建自建应用入口" loading="lazy" />
+  <figcaption class="diagram-caption">
+    <span data-zh="图 2（步骤 1）：飞书开发者后台首页选择 Create Custom App 创建自建应用（个人版与企业租户均支持自建机器人）。" data-en="Figure 2 (Step 1): Selecting Create Custom App in the Feishu Developer Console to create a self-built bot app.">图 2（步骤 1）：飞书开发者后台首页选择 Create Custom App 创建自建应用（个人版与企业租户均支持自建机器人）。</span>
+  </figcaption>
+</figure>
+<figure class="generated-diagram">
+  <img src="./media/step-02-bot-feature.jpg" alt="步骤 2：开启 AI CRM Master Bot 机器人能力" loading="lazy" />
+  <figcaption class="diagram-caption">
+    <span data-zh="图 3（步骤 2）：添加 Bot 能力后的配置页；顶部提示需在 Permissions &amp; Scopes 与 Events &amp; Callbacks 补齐消息权限和事件订阅。" data-en="Figure 3 (Step 2): The Bot capability page after activation, prompting you to configure messaging scopes and event subscriptions next.">图 3（步骤 2）：添加 Bot 能力后的配置页；顶部提示需在 Permissions &amp; Scopes 与 Events &amp; Callbacks 补齐消息权限和事件订阅。</span>
+  </figcaption>
+</figure>
+<figure class="generated-diagram">
+  <img src="./media/step-03-scopes-list.jpg" alt="步骤 3：Permissions &amp; Scopes 中 6 项 Tenant Token 权限全部显示 Added" loading="lazy" />
+  <figcaption class="diagram-caption">
+    <span data-zh="图 4（步骤 3）：批量导入后，Permissions &amp; Scopes 列表中 cardkit:card:write、im:message、im:message.group_at_msg:readonly、im:message.p2p_msg:readonly、im:message:send_as_bot 与 im:resource 状态均为绿色 Added。" data-en="Figure 4 (Step 3): Verified Permissions &amp; Scopes list showing all six Tenant Token scopes marked Added.">图 4（步骤 3）：批量导入后，Permissions &amp; Scopes 列表中 cardkit:card:write、im:message、im:message.group_at_msg:readonly、im:message.p2p_msg:readonly、im:message:send_as_bot 与 im:resource 状态均为绿色 Added。</span>
+  </figcaption>
+</figure>
+<figure class="generated-diagram">
+  <img src="./media/step-04-ws-events.jpg" alt="步骤 4：Events &amp; Callbacks 选择 WebSocket 长连接模式" loading="lazy" />
+  <figcaption class="diagram-caption">
+    <span data-zh="图 5（步骤 4）：本地 Bridge 建连在线后，Event Configuration 成功保存为 Receive events through persistent connection (Recommended)，并在下方订阅 im.message.receive_v1 事件。" data-en="Figure 5 (Step 4): Event Configuration saved in Receive events through persistent connection (Recommended) mode once the local Bridge is online, followed by subscribing to im.message.receive_v1.">图 5（步骤 4）：本地 Bridge 建连在线后，Event Configuration 成功保存为 Receive events through persistent connection (Recommended)，并在下方订阅 im.message.receive_v1 事件。</span>
+  </figcaption>
+</figure>
+<figure class="generated-diagram">
+  <img src="./media/step-05-version-released.jpg" alt="步骤 5：Version Management &amp; Release 版本 1.0.0 发布上线" loading="lazy" />
+  <figcaption class="diagram-caption">
+    <span data-zh="图 6（步骤 5）：Version Management &amp; Release 中版本 1.0.0 状态转为 Released、应用标签变为绿色 Enabled，机器人即时对可见成员生效。" data-en="Figure 6 (Step 5): Version Management &amp; Release confirming version 1.0.0 is Released and the app badge switched to Enabled.">图 6（步骤 5）：Version Management &amp; Release 中版本 1.0.0 状态转为 Released、应用标签变为绿色 Enabled，机器人即时对可见成员生效。</span>
+  </figcaption>
+</figure>
+        </section>
+
+        <section id="bridge-implementation" class="section" data-reveal data-present-title-zh="Bridge 核心实现代码与飞书端到端实测结果" data-present-title-en="Bridge Core Implementation and End-to-End Verification in Feishu">
+          <div class="section-head">
+            <p class="section-kicker">04 / Bridge Implementation and Live Verification</p>
+            <h2 data-zh="4. Bridge 核心实现代码与飞书端到端实测结果" data-en="4. Bridge Core Implementation and End-to-End Verification in Feishu">4. Bridge 核心实现代码与飞书端到端实测结果</h2>
+            <p data-zh="Bridge 服务仅依赖 &lt;code&gt;@larksuiteoapi/node-sdk&lt;/code&gt;、&lt;code&gt;@azure/msal-node&lt;/code&gt;、&lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt;、&lt;code&gt;@microsoft/agents-activity&lt;/code&gt; 与 &lt;code&gt;dotenv&lt;/code&gt; 五个运行时包，拆分为 &lt;code&gt;copilot.ts&lt;/code&gt;、&lt;code&gt;feishu-card.ts&lt;/code&gt; 与 &lt;code&gt;index.ts&lt;/code&gt; 三个模块 [4][5][6]。在本地飞书客户端搜索 &lt;code&gt;AI CRM Master Bot&lt;/code&gt; 并发送 &lt;code&gt;分析我的pipeline&lt;/code&gt;：首次消息自动触发微软设备码登录提示，授权完成后 Bridge 自动续跑原消息并通过 CardKit 流式卡片返回完整分析——顶部实时呈现 Copilot harness 加载 &lt;code&gt;query-and-report&lt;/code&gt; Skill 与调用 Dataverse MCP &lt;code&gt;read_query&lt;/code&gt; / &lt;code&gt;describe&lt;/code&gt; 的执行轨迹，正文直接渲染 18 条在途商机汇总、总金额与按阶段分布表格。" data-en="The Bridge relies on five runtime packages (&lt;code&gt;@larksuiteoapi/node-sdk&lt;/code&gt;, &lt;code&gt;@azure/msal-node&lt;/code&gt;, &lt;code&gt;@microsoft/agents-copilotstudio-client&lt;/code&gt;, &lt;code&gt;@microsoft/agents-activity&lt;/code&gt;, and &lt;code&gt;dotenv&lt;/code&gt;) split across &lt;code&gt;copilot.ts&lt;/code&gt;, &lt;code&gt;feishu-card.ts&lt;/code&gt;, and &lt;code&gt;index.ts&lt;/code&gt; [4][5][6]. Sending &lt;code&gt;分析我的pipeline&lt;/code&gt; to &lt;code&gt;AI CRM Master Bot&lt;/code&gt; in Feishu triggers a one-time Microsoft device-code prompt on the first turn, then automatically resumes and streams a CardKit card showing live Skill loading (&lt;code&gt;query-and-report&lt;/code&gt;), Dataverse MCP calls (&lt;code&gt;read_query&lt;/code&gt;, &lt;code&gt;describe&lt;/code&gt;), and a structured Markdown report over 18 open opportunities.">Bridge 服务仅依赖 <code>@larksuiteoapi/node-sdk</code>、<code>@azure/msal-node</code>、<code>@microsoft/agents-copilotstudio-client</code>、<code>@microsoft/agents-activity</code> 与 <code>dotenv</code> 五个运行时包，拆分为 <code>copilot.ts</code>、<code>feishu-card.ts</code> 与 <code>index.ts</code> 三个模块 [4][5][6]。在本地飞书客户端搜索 <code>AI CRM Master Bot</code> 并发送 <code>分析我的pipeline</code>：首次消息自动触发微软设备码登录提示，授权完成后 Bridge 自动续跑原消息并通过 CardKit 流式卡片返回完整分析——顶部实时呈现 Copilot harness 加载 <code>query-and-report</code> Skill 与调用 Dataverse MCP <code>read_query</code> / <code>describe</code> 的执行轨迹，正文直接渲染 18 条在途商机汇总、总金额与按阶段分布表格。</p>
+          </div>
+
+          <figure class="generated-diagram">
+  <img src="./media/step-06-live-chat.jpg" alt="步骤 6：飞书客户端实测 AI CRM Master Bot 流式卡片回复 CRM Pipeline 分析" loading="lazy" />
+  <figcaption class="diagram-caption">
+    <span data-zh="图 7（端到端实测）：飞书私聊窗口中 AI CRM Master Bot 回复「分析我的pipeline」的真实流式卡片效果，清晰区分顶部工具/技能执行步骤（Loading skill: query-and-report、Calling read_query）与下方结构化 CRM 商机分析结果。" data-en="Figure 7 (Live Verification): Live Feishu chat showing AI CRM Master Bot answering '分析我的pipeline' in a streaming card that separates live Skill/MCP tool steps from the structured CRM pipeline report.">图 7（端到端实测）：飞书私聊窗口中 AI CRM Master Bot 回复「分析我的pipeline」的真实流式卡片效果，清晰区分顶部工具/技能执行步骤（Loading skill: query-and-report、Calling read_query）与下方结构化 CRM 商机分析结果。</span>
+  </figcaption>
+</figure>
+
+          <div class="subsection-accordion" data-present-step data-present-surface="unframed" data-step-title="Bridge 核心实现代码与飞书端到端实测结果：展开详解" data-step-title-en="Bridge Core Implementation and End-to-End Verification in Feishu: Deep Dive" data-present-title-zh="Bridge 核心实现代码与飞书端到端实测结果：展开详解" data-present-title-en="Bridge Core Implementation and End-to-End Verification in Feishu: Deep Dive" data-step-label="04 / Bridge Implementation and Live Verification" data-step-label-en="04 / Bridge Implementation and Live Verification" data-present-i18n-invariant="label">
+            <article class="subsection-item is-open" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="true">
+                <span data-zh="核心模块一：环境变量模板与 D2E 预检流解析（&lt;code&gt;.env&lt;/code&gt; &amp;amp; &lt;code&gt;copilot.ts&lt;/code&gt;）" data-en="Core Module 1: Environment Template and D2E SSE Parsing (&lt;code&gt;.env&lt;/code&gt; &amp;amp; &lt;code&gt;copilot.ts&lt;/code&gt;)">核心模块一：环境变量模板与 D2E 预检流解析（<code>.env</code> &amp; <code>copilot.ts</code>）</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="启动前在本地 &lt;code&gt;.env&lt;/code&gt; 填入飞书凭据、Entra 应用 ID 与 D2E 3p 端点（严禁提交至 Git），并在 &lt;code&gt;startConversationStreaming&lt;/code&gt; 前增加 20 秒超时预检以规避 JS SDK 遇 HTTP 404 无限重试挂起的缺陷 [4][6]：" data-en="Populate &lt;code&gt;.env&lt;/code&gt; locally with Feishu credentials, Entra IDs, and the D2E 3p URL (never commit secrets), and run a 20-second POST preflight before &lt;code&gt;startConversationStreaming&lt;/code&gt; to avoid the JS SDK's HTTP 404 infinite-retry hang [4][6]:">启动前在本地 <code>.env</code> 填入飞书凭据、Entra 应用 ID 与 D2E 3p 端点（严禁提交至 Git），并在 <code>startConversationStreaming</code> 前增加 20 秒超时预检以规避 JS SDK 遇 HTTP 404 无限重试挂起的缺陷 [4][6]：</p>
+<div class="code-block"><pre><code class="language-bash">FEISHU_APP_ID=cli_xxxxxxxxxxxxxxxx
+FEISHU_APP_SECRET=&lt;your-feishu-app-secret&gt;
+AZURE_TENANT_ID=&lt;your-entra-tenant-id&gt;
+AZURE_CLIENT_ID=&lt;your-entra-client-id&gt;
+MCS_DIRECT_CONNECT_URL=https://&lt;envId-30&gt;.&lt;envId-2&gt;.environment.api.powerplatform.com/copilotstudio/agenticruntime/3p/dataverse-backed/authenticated/bots/&lt;schema&gt;?api-version=1</code></pre></div>
+<div class="code-block"><pre><code class="language-ts">const client = new CopilotStudioClient(
+  { directConnectUrl: cfg.directConnectUrl, cloud: PowerPlatformCloud.Prod },
+  accessToken
+);
+
+if (!conversationId) {
+  await preflight(accessToken); // 404 / 401 / 403 快速失败
+  for await (const act of client.startConversationStreaming({ emitStartConversationEvent: true })) {
+    const raw = JSON.parse(JSON.stringify(act));
+    if (raw.conversation?.id) conversationId = raw.conversation.id;
+  }
+}
+
+const outgoing = Activity.fromObject({
+  type: &quot;message&quot;,
+  text: userText,
+  conversation: { id: conversationId },
+});
+
+for await (const act of client.sendActivityStreaming(outgoing, conversationId)) {
+  const raw = JSON.parse(JSON.stringify(act));
+  for (const e of raw.entities || []) {
+    if (e?.type === &quot;thought&quot; &amp;&amp; e.text?.trim()) reasoning.push(e.text.trim());
+  }
+  if (raw.channelData?.streamType === &quot;informative&quot; &amp;&amp; raw.text?.trim()) {
+    steps.push(raw.text.trim());
+  } else if (raw.type === &quot;typing&quot; &amp;&amp; raw.text &amp;&amp; raw.text.length &gt; partialText.length) {
+    partialText = raw.text;
+  } else if (raw.type === &quot;message&quot; &amp;&amp; raw.text) {
+    finalText = raw.text;
+  }
+  onProgress({ steps, reasoning, partialText, finalText });
+}</code></pre></div>
+              </div>
+            </article>
+            <article class="subsection-item" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="false">
+                <span data-zh="核心模块二：CardKit v1 流式更新与自动降级（&lt;code&gt;feishu-card.ts&lt;/code&gt;）" data-en="Core Module 2: CardKit v1 Streaming Updates with Fallback (&lt;code&gt;feishu-card.ts&lt;/code&gt;)">核心模块二：CardKit v1 流式更新与自动降级（<code>feishu-card.ts</code>）</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="创建 &lt;code&gt;streaming_mode: true&lt;/code&gt; 的 JSON 2.0 卡片实体并回复用户消息，流式期间按 350ms 节流调用 &lt;code&gt;cardkit.v1.cardElement.content&lt;/code&gt; 递增 &lt;code&gt;sequence&lt;/code&gt; 刷新 Markdown，结束时必须调用 &lt;code&gt;cardkit.v1.card.settings&lt;/code&gt; 关闭 &lt;code&gt;streaming_mode&lt;/code&gt;；若租户未开 &lt;code&gt;cardkit:card:write&lt;/code&gt;，自动降级为 &lt;code&gt;im.v1.message.patch&lt;/code&gt; [5]：" data-en="Create a JSON 2.0 card with &lt;code&gt;streaming_mode: true&lt;/code&gt;, reply to the triggering message, throttle &lt;code&gt;cardkit.v1.cardElement.content&lt;/code&gt; updates every 350 ms with monotonic &lt;code&gt;sequence&lt;/code&gt; numbers, and close &lt;code&gt;streaming_mode&lt;/code&gt; via &lt;code&gt;cardkit.v1.card.settings&lt;/code&gt; upon completion—falling back to &lt;code&gt;im.v1.message.patch&lt;/code&gt; if &lt;code&gt;cardkit:card:write&lt;/code&gt; is absent [5]:">创建 <code>streaming_mode: true</code> 的 JSON 2.0 卡片实体并回复用户消息，流式期间按 350ms 节流调用 <code>cardkit.v1.cardElement.content</code> 递增 <code>sequence</code> 刷新 Markdown，结束时必须调用 <code>cardkit.v1.card.settings</code> 关闭 <code>streaming_mode</code>；若租户未开 <code>cardkit:card:write</code>，自动降级为 <code>im.v1.message.patch</code> [5]：</p>
+<div class="code-block"><pre><code class="language-ts">this.sequence += 1;
+await client.cardkit.v1.cardElement.content({
+  path: { card_id: this.cardId, element_id: &quot;md_content&quot; },
+  data: { content: markdown, sequence: this.sequence },
+});
+
+this.sequence += 1;
+await client.cardkit.v1.card.settings({
+  path: { card_id: this.cardId },
+  data: {
+    settings: JSON.stringify({
+      config: { streaming_mode: false, summary: { content: summaryText.slice(0, 60) } },
+    }),
+    sequence: this.sequence,
+  },
+});</code></pre></div>
+              </div>
+            </article>
+            <article class="subsection-item" data-accordion>
+              <button class="subsection-toggle" type="button" aria-expanded="false">
+                <span data-zh="会话管理、斜杠指令与沙箱附件回传机制" data-en="Session Management, Slash Commands, and Sandbox Attachment Delivery">会话管理、斜杠指令与沙箱附件回传机制</span>
+              </button>
+              <div class="subsection-content">
+                <p data-zh="Bridge 在多轮对话、账号绑定和文件回传上内置了四项实用约定：一是会话键采用 &lt;code&gt;chat_id:thread_key&lt;/code&gt;（&lt;code&gt;thread_key&lt;/code&gt; 依次取 &lt;code&gt;root_id&lt;/code&gt;、&lt;code&gt;thread_id&lt;/code&gt; 或 &lt;code&gt;open_id&lt;/code&gt;），单聊按人隔离、群聊按话题串隔离，严禁跨用户共享 &lt;code&gt;conversationId&lt;/code&gt;；二是内置 &lt;code&gt;/status&lt;/code&gt;（查看目标 Agent、微软账号与会话 ID）、&lt;code&gt;/new&lt;/code&gt; 或 &lt;code&gt;/reset&lt;/code&gt;（清空映射重开会话）和 &lt;code&gt;/login&lt;/code&gt;（主动触发设备码重绑）；三是并发保护 &lt;code&gt;pendingLogins&lt;/code&gt; 防止同一用户连发多条消息弹出多个设备码；四是针对 Agent Sandbox 生成的 &lt;code&gt;data:&lt;/code&gt; Base64 附件自动解码，图片走 &lt;code&gt;im.v1.image.create&lt;/code&gt;、文档表格走 &lt;code&gt;im.v1.file.create&lt;/code&gt; 回传至飞书会话 [5][6]。" data-en="The Bridge enforces four operational conventions: (1) session keys use &lt;code&gt;chat_id:thread_key&lt;/code&gt; (&lt;code&gt;thread_key&lt;/code&gt; resolves from &lt;code&gt;root_id&lt;/code&gt;, &lt;code&gt;thread_id&lt;/code&gt;, or &lt;code&gt;open_id&lt;/code&gt;) so DMs isolate per user and group chats isolate per thread without ever sharing a &lt;code&gt;conversationId&lt;/code&gt; across identities; (2) built-in &lt;code&gt;/status&lt;/code&gt;, &lt;code&gt;/new&lt;/code&gt; (or &lt;code&gt;/reset&lt;/code&gt;), and &lt;code&gt;/login&lt;/code&gt; commands simplify troubleshooting; (3) &lt;code&gt;pendingLogins&lt;/code&gt; coalesces concurrent first-turn messages into a single device-code prompt; and (4) Agent Sandbox &lt;code&gt;data:&lt;/code&gt; attachments decode automatically and upload via &lt;code&gt;im.v1.image.create&lt;/code&gt; (images) or &lt;code&gt;im.v1.file.create&lt;/code&gt; (documents/spreadsheets) [5][6].">Bridge 在多轮对话、账号绑定和文件回传上内置了四项实用约定：一是会话键采用 <code>chat_id:thread_key</code>（<code>thread_key</code> 依次取 <code>root_id</code>、<code>thread_id</code> 或 <code>open_id</code>），单聊按人隔离、群聊按话题串隔离，严禁跨用户共享 <code>conversationId</code>；二是内置 <code>/status</code>（查看目标 Agent、微软账号与会话 ID）、<code>/new</code> 或 <code>/reset</code>（清空映射重开会话）和 <code>/login</code>（主动触发设备码重绑）；三是并发保护 <code>pendingLogins</code> 防止同一用户连发多条消息弹出多个设备码；四是针对 Agent Sandbox 生成的 <code>data:</code> Base64 附件自动解码，图片走 <code>im.v1.image.create</code>、文档表格走 <code>im.v1.file.create</code> 回传至飞书会话 [5][6]。</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section id="pitfalls-governance" class="section" data-reveal data-present-title-zh="实战避坑清单、安全边界与额度治理" data-present-title-en="Field Pitfalls, Security Boundaries, and Credit Governance">
+          <div class="section-head">
+            <p class="section-kicker">05 / Pitfalls, Security, and Cost Governance</p>
+            <h2 data-zh="5. 实战避坑清单、安全边界与额度治理" data-en="5. Field Pitfalls, Security Boundaries, and Credit Governance">5. 实战避坑清单、安全边界与额度治理</h2>
+            <p data-zh="在从本地 Demo 迈向企业团队试用的过程中，有六个高频工程坑点与治理约束必须在上线前逐项闭环 [4][5][6]：" data-en="Moving from a local Demo to team-wide adoption requires closing six recurring engineering pitfalls and governance boundaries beforehand [4][5][6]:">在从本地 Demo 迈向企业团队试用的过程中，有六个高频工程坑点与治理约束必须在上线前逐项闭环 [4][5][6]：</p>
+          </div>
+
+          <div class="compare-table-wrap" data-present-step data-present-surface="unframed" data-step-title="实战避坑清单、安全边界与额度治理：对比矩阵" data-step-title-en="Field Pitfalls, Security Boundaries, and Credit Governance: Comparison Matrix" data-present-title-zh="实战避坑清单、安全边界与额度治理：对比矩阵" data-present-title-en="Field Pitfalls, Security Boundaries, and Credit Governance: Comparison Matrix" data-step-label="05 / Pitfalls, Security, and Cost Governance" data-step-label-en="05 / Pitfalls, Security, and Cost Governance" data-present-i18n-invariant="label"><table class="simple-table compare-table">
+<thead>
+<tr>
+<th data-zh="高频踩坑场景" data-en="Common Pitfall Scenario">高频踩坑场景</th>
+<th data-zh="根因分析" data-en="Root Cause">根因分析</th>
+<th data-zh="验证有效的修复动作" data-en="Verified Remediation">验证有效的修复动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-zh="点击飞书开放平台登录跳转 &lt;code&gt;accounts.doubao.com&lt;/code&gt; 报网络错误" data-en="Feishu Open Platform login redirects to &lt;code&gt;accounts.doubao.com&lt;/code&gt; and fails">点击飞书开放平台登录跳转 <code>accounts.doubao.com</code> 报网络错误</td>
+<td data-zh="飞书登录页前端会发起一次豆包静默单点检测，受限企业网络拦截该域名即卡死" data-en="Feishu's login page runs a silent Doubao SSO probe that hangs when corporate networks block that host">飞书登录页前端会发起一次豆包静默单点检测，受限企业网络拦截该域名即卡死</td>
+<td data-zh="改用带 &lt;code&gt;idp_direct=3&amp;amp;no_trap=1&lt;/code&gt; 参数的 &lt;code&gt;accounts.feishu.cn&lt;/code&gt; 直链直接渲染扫码登录页" data-en="Open &lt;code&gt;accounts.feishu.cn&lt;/code&gt; directly with &lt;code&gt;idp_direct=3&amp;amp;no_trap=1&lt;/code&gt; to bypass the silent probe">改用带 <code>idp_direct=3&amp;no_trap=1</code> 参数的 <code>accounts.feishu.cn</code> 直链直接渲染扫码登录页</td>
+</tr>
+<tr>
+<td data-zh="飞书后台保存「长连接接收事件」报未检测到连接" data-en="Saving Feishu WebSocket mode fails with no active client detected">飞书后台保存「长连接接收事件」报未检测到连接</td>
+<td data-zh="飞书开放平台在点击 Save 时会实时探活该 App ID 的长连接会话 [5]" data-en="Feishu probes for an active SDK WebSocket connection when Save is clicked [5]">飞书开放平台在点击 Save 时会实时探活该 App ID 的长连接会话 [5]</td>
+<td data-zh="先运行本地 &lt;code&gt;npm start&lt;/code&gt; 看到 &lt;code&gt;[ws] ws client ready&lt;/code&gt;，再在控制台保存并发布版本 [5]" data-en="Start &lt;code&gt;npm start&lt;/code&gt; until &lt;code&gt;[ws] ws client ready&lt;/code&gt; logs, then save in the console and publish [5]">先运行本地 <code>npm start</code> 看到 <code>[ws] ws client ready</code>，再在控制台保存并发布版本 [5]</td>
+</tr>
+<tr>
+<td data-zh="流式卡片回复完成后用户无法转发或触发按钮回调" data-en="Completed streaming card cannot be forwarded or trigger callbacks">流式卡片回复完成后用户无法转发或触发按钮回调</td>
+<td data-zh="CardKit 卡片仍停留在 &lt;code&gt;streaming_mode: true&lt;/code&gt; 未收口 [5]" data-en="The CardKit entity remains stuck in &lt;code&gt;streaming_mode: true&lt;/code&gt; [5]">CardKit 卡片仍停留在 <code>streaming_mode: true</code> 未收口 [5]</td>
+<td data-zh="终态输出后必须调用 &lt;code&gt;cardkit.v1.card.settings&lt;/code&gt; 将 &lt;code&gt;streaming_mode&lt;/code&gt; 设为 &lt;code&gt;false&lt;/code&gt; [5]" data-en="Call &lt;code&gt;cardkit.v1.card.settings&lt;/code&gt; with &lt;code&gt;streaming_mode: false&lt;/code&gt; once the turn completes [5]">终态输出后必须调用 <code>cardkit.v1.card.settings</code> 将 <code>streaming_mode</code> 设为 <code>false</code> [5]</td>
+</tr>
+<tr>
+<td data-zh="首次测试未发布的 Agent 时 Node.js 进程无限挂起" data-en="Node.js bridge hangs indefinitely against an unpublished agent">首次测试未发布的 Agent 时 Node.js 进程无限挂起</td>
+<td data-zh="JS 版 SSE 客户端将 404 当作可重连断流持续重试（&lt;code&gt;microsoft/Agents-for-js#1198&lt;/code&gt;） [6]" data-en="The JS SSE client treats HTTP 404 as a transient drop and retries forever (&lt;code&gt;Agents-for-js#1198&lt;/code&gt;) [6]">JS 版 SSE 客户端将 404 当作可重连断流持续重试（<code>microsoft/Agents-for-js#1198</code>） [6]</td>
+<td data-zh="建会话前执行一次带超时的普通 POST 预检，遇 404 立刻报错提示先发布 Agent [6]" data-en="Run a timed one-shot POST preflight before streaming and fail fast on HTTP 404 [6]">建会话前执行一次带超时的普通 POST 预检，遇 404 立刻报错提示先发布 Agent [6]</td>
+</tr>
+<tr>
+<td data-zh="设为 S2S 无认证后手动删除了 URL 中的 &lt;code&gt;/authenticated/&lt;/code&gt; 导致 404" data-en="Stripping &lt;code&gt;/authenticated/&lt;/code&gt; from D2E URL under S2S causes HTTP 404">设为 S2S 无认证后手动删除了 URL 中的 <code>/authenticated/</code> 导致 404</td>
+<td data-zh="&lt;code&gt;No authentication&lt;/code&gt; 仅关闭终端用户登录，D2E 端点仍需校验调用方 Entra JWT [4]" data-en="&lt;code&gt;No authentication&lt;/code&gt; only disables end-user sign-in; D2E still authenticates the caller's Entra JWT [4]"><code>No authentication</code> 仅关闭终端用户登录，D2E 端点仍需校验调用方 Entra JWT [4]</td>
+<td data-zh="保持 Copilot Studio 生成的原始 Connection String 路径不变 [4]" data-en="Always preserve the exact Connection String URL provided by Copilot Studio [4]">保持 Copilot Studio 生成的原始 Connection String 路径不变 [4]</td>
+</tr>
+<tr>
+<td data-zh="启用 S2S 方案时保存 Agent 被租户 DLP 策略阻断" data-en="Enabling S2S &lt;code&gt;No authentication&lt;/code&gt; gets blocked by tenant DLP policy">启用 S2S 方案时保存 Agent 被租户 DLP 策略阻断</td>
+<td data-zh="DLP 启用了「禁止无 Entra ID 认证聊天」，与当前 S2S 要求冲突 [4]" data-en="Tenant DLP blocks unauthenticated chat, conflicting with S2S's &lt;code&gt;No authentication&lt;/code&gt; prerequisite [4]">DLP 启用了「禁止无 Entra ID 认证聊天」，与当前 S2S 要求冲突 [4]</td>
+<td data-zh="优先选用 Delegated 委托模式；若必须走 S2S，按环境申请 DLP 例外并关闭匿名 Web 渠道 [4]" data-en="Prefer Delegated auth; if S2S is mandatory, scope a per-environment DLP exception and disable anonymous web channels [4]">优先选用 Delegated 委托模式；若必须走 S2S，按环境申请 DLP 例外并关闭匿名 Web 渠道 [4]</td>
+</tr>
+</tbody>
+</table></div>
+
+          <div class="quote-block insight-callout">
+            <strong data-zh="上线前的成本与身份治理底线" data-en="Pre-Production Cost and Identity Governance Baseline">上线前的成本与身份治理底线</strong>
+            <span data-zh="Microsoft Copilot harness 按 &lt;strong&gt;Copilot Credits&lt;/strong&gt; 计量，且&lt;strong&gt;不包含&lt;/strong&gt;在员工个人 Microsoft 365 Copilot 许可中 [1][4]。面向飞书群聊开放前，务必在 Power Platform Admin Center 设置环境级额度分配（Environment credit allocations）与单 Agent 消耗上限（Agent limits），在 Bridge 层落实飞书部门/白名单校验、单用户频控与 Token 加密存储（生产环境用 KMS/Key Vault 替代本地 &lt;code&gt;.cache/&lt;/code&gt; 文件，并用 Authorization Code + PKCE Web 回调替代命令行设备码）；同时不要对可能已触发外部写操作的失败轮次盲目自动重试 [4]。" data-en="Microsoft Copilot harness usage consumes &lt;strong&gt;Copilot Credits&lt;/strong&gt; and is &lt;strong&gt;not&lt;/strong&gt; included in individual Microsoft 365 Copilot user licenses [1][4]. Before opening the bot to Feishu groups, configure environment credit allocations and per-agent limits in the Power Platform Admin Center, enforce Feishu allowlists and rate limits in the Bridge, replace local &lt;code&gt;.cache/&lt;/code&gt; files with KMS/Key Vault-encrypted token storage (plus OAuth Authorization Code + PKCE for multi-user production), and never blindly auto-retry failed turns that may have already executed side-effecting business tools [4].">Microsoft Copilot harness 按 <strong>Copilot Credits</strong> 计量，且<strong>不包含</strong>在员工个人 Microsoft 365 Copilot 许可中 [1][4]。面向飞书群聊开放前，务必在 Power Platform Admin Center 设置环境级额度分配（Environment credit allocations）与单 Agent 消耗上限（Agent limits），在 Bridge 层落实飞书部门/白名单校验、单用户频控与 Token 加密存储（生产环境用 KMS/Key Vault 替代本地 <code>.cache/</code> 文件，并用 Authorization Code + PKCE Web 回调替代命令行设备码）；同时不要对可能已触发外部写操作的失败轮次盲目自动重试 [4]。</span>
+          </div>
+        </section>
+
+        <section id="references" class="section" data-reveal data-present-title-zh="权威参考信源列表" data-present-title-en="Authoritative References" data-density-exempt="references">
+          <div class="section-head">
+            <p class="section-kicker">06 / References</p>
+            <h2 data-zh="6. 权威参考信源列表" data-en="6. Authoritative References">6. 权威参考信源列表</h2>
+          </div>
+
+          <ol class="bib-list">
+            <li id="ref-1">
+              <span class="bib-id">[1]</span>
+              <span class="bib-author">Microsoft Learn: About Agents Powered by the Microsoft Copilot Harness</span> —
+              <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/overview" target="_blank" rel="noopener">https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/overview</a>
+              <span class="bib-note" data-zh="Microsoft Copilot harness 架构定位、推理循环特性、Standard vs. Copilot harness 功能对照及 Copilot Credits 按量计费说明" data-en="Architecture positioning, reasoning loop features, Standard vs. Microsoft Copilot harness comparison, and Copilot Credits billing">Microsoft Copilot harness 架构定位、推理循环特性、Standard vs. Copilot harness 功能对照及 Copilot Credits 按量计费说明</span>
+            </li>
+            <li id="ref-2">
+              <span class="bib-id">[2]</span>
+              <span class="bib-author">Microsoft Learn: Available Channels for Agents (Microsoft Copilot)</span> —
+              <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/publication-channels-overview" target="_blank" rel="noopener">https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/publication-channels-overview</a>
+              <span class="bib-note" data-zh="Microsoft Copilot harness 完整渠道支持矩阵（明确 Native App Direct Line 及第三方 IM 当前不可用，MCP/A2A 处于 Preview）" data-en="Complete channel availability matrix for the Microsoft Copilot harness (confirming Direct Line and third-party IMs are unavailable and MCP/A2A are in preview)">Microsoft Copilot harness 完整渠道支持矩阵（明确 Native App Direct Line 及第三方 IM 当前不可用，MCP/A2A 处于 Preview）</span>
+            </li>
+            <li id="ref-3">
+              <span class="bib-id">[3]</span>
+              <span class="bib-author">Microsoft Learn: Call Microsoft Copilot Studio Agents from Power Automate</span> —
+              <a href="https://learn.microsoft.com/en-us/power-automate/call-copilot-studio-agent" target="_blank" rel="noopener">https://learn.microsoft.com/en-us/power-automate/call-copilot-studio-agent</a>
+              <span class="bib-note" data-zh="明确 Power Automate 旧版 Microsoft Copilot Studio 连接器不支持 Microsoft Copilot harness，自动化调用须改用 Copilot Studio Workflow 的 Agent Node" data-en="Confirms the legacy Power Automate connector does not support Microsoft Copilot harness agents and documents the Workflow Agent Node pattern">明确 Power Automate 旧版 Microsoft Copilot Studio 连接器不支持 Microsoft Copilot harness，自动化调用须改用 Copilot Studio Workflow 的 Agent Node</span>
+            </li>
+            <li id="ref-4">
+              <span class="bib-id">[4]</span>
+              <span class="bib-author">Microsoft Learn: Integrate an Agent into a Web or Native App with Microsoft 365 Agents SDK</span> —
+              <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/integrate-copilot-studio-web-native-apps" target="_blank" rel="noopener">https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/integrate-copilot-studio-web-native-apps</a>
+              <span class="bib-note" data-zh="Microsoft 365 Agents SDK Direct-to-Engine 集成权威指南，涵盖 Delegated 与 S2S 鉴权配置、DLP 边界、&lt;code&gt;/authenticated/&lt;/code&gt; URL 规则与计费治理" data-en="Authoritative M365 Agents SDK Direct-to-Engine integration guide covering Delegated and S2S auth, DLP constraints, &lt;code&gt;/authenticated/&lt;/code&gt; URL preservation, and billing governance">Microsoft 365 Agents SDK Direct-to-Engine 集成权威指南，涵盖 Delegated 与 S2S 鉴权配置、DLP 边界、<code>/authenticated/</code> URL 规则与计费治理</span>
+            </li>
+            <li id="ref-5">
+              <span class="bib-id">[5]</span>
+              <span class="bib-author">Feishu Open Platform: Persistent Connection (WebSocket) &amp; CardKit v1 Streaming Updates</span> —
+              <a href="https://open.feishu.cn/document/cardkit-v1/streaming-updates-openapi-overview" target="_blank" rel="noopener">https://open.feishu.cn/document/cardkit-v1/streaming-updates-openapi-overview</a>
+              <span class="bib-note" data-zh="飞书开放平台 CardKit v1 流式更新卡片 API（&lt;code&gt;cardkit:card:write&lt;/code&gt;、&lt;code&gt;streaming_mode&lt;/code&gt; 启停规范）与长连接事件订阅 3 秒响应要求" data-en="Feishu Open Platform documentation for CardKit v1 streaming card updates (&lt;code&gt;cardkit:card:write&lt;/code&gt;, &lt;code&gt;streaming_mode&lt;/code&gt; lifecycle) and WebSocket persistent event subscription SLA">飞书开放平台 CardKit v1 流式更新卡片 API（<code>cardkit:card:write</code>、<code>streaming_mode</code> 启停规范）与长连接事件订阅 3 秒响应要求</span>
+            </li>
+            <li id="ref-6">
+              <span class="bib-id">[6]</span>
+              <span class="bib-author">Microsoft Copilot Studio Plugin (`microsoft/copilot-studio-plugin`)</span> —
+              <a href="https://github.com/microsoft/copilot-studio-plugin" target="_blank" rel="noopener">https://github.com/microsoft/copilot-studio-plugin</a>
+              <span class="bib-note" data-zh="官方 &lt;code&gt;agenticruntime/3p&lt;/code&gt; Direct-to-Engine 端点构造、&lt;code&gt;CLICopilotRecognizer&lt;/code&gt; 识别、&lt;code&gt;thought&lt;/code&gt;/&lt;code&gt;informative&lt;/code&gt; 活动流蒸馏及 &lt;code&gt;Agents-for-js#1198&lt;/code&gt; 404 预检规避实现参考" data-en="Reference implementation for &lt;code&gt;agenticruntime/3p&lt;/code&gt; URL derivation, &lt;code&gt;CLICopilotRecognizer&lt;/code&gt; detection, &lt;code&gt;thought&lt;/code&gt;/&lt;code&gt;informative&lt;/code&gt; SSE parsing, and the &lt;code&gt;Agents-for-js#1198&lt;/code&gt; HTTP 404 preflight workaround">官方 <code>agenticruntime/3p</code> Direct-to-Engine 端点构造、<code>CLICopilotRecognizer</code> 识别、<code>thought</code>/<code>informative</code> 活动流蒸馏及 <code>Agents-for-js#1198</code> 404 预检规避实现参考</span>
+            </li>
+          </ol>
+        </section>
+      </main>
+
+      <footer class="site-footer" data-reveal>
+        <p data-zh="© 2026 Knowledge Hub · Genesis 纯静态 Markdown 编译管线生成" data-en="© 2026 Knowledge Hub · Generated by Genesis Static Markdown Compiler">© 2026 Knowledge Hub · Genesis 纯静态 Markdown 编译管线生成</p>
+      </footer>
+    </div>
+  </div>
+
+  <script src="../../assets/article-common.js"></script>
+  <script src="../../assets/article-presentation.js"></script>
+  <script src="../../assets/article-narration.js"></script>
+  <script src="../../assets/pptx-export.js"></script>
+  <script src="../../assets/article-math.js"></script>
+  <script src="../../assets/scrollbar.js"></script>
+  <script src="../../assets/article-lightbox.js"></script>
+  <script src="../../assets/article-assistant.js"></script>
+</body>
+</html>

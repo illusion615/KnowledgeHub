@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "type": "architecture",
+  "title": {
+    "zh": "飞书与 Copilot Studio Microsoft Copilot Harness 端到端桥接架构",
+    "en": "End-to-End Bridge Architecture: Feishu to Copilot Studio Microsoft Copilot Harness"
+  },
+  "layout": {
+    "direction": "down",
+    "width": 1460,
+    "marginX": 36,
+    "marginY": 24,
+    "nodeWidth": 360,
+    "nodeHeight": 96,
+    "rowGap": 28,
+    "groupGap": 26,
+    "groupPadding": 24,
+    "groupTitleHeight": 46,
+    "showTitle": false,
+    "showCanvas": false
+  },
+  "groups": [
+    {
+      "id": "feishu-plane",
+      "order": 0,
+      "label": {
+        "zh": "1. 飞书客户端与开放平台平面（Feishu Interaction & Open Platform）",
+        "en": "1. Feishu Client & Open Platform Plane"
+      },
+      "columns": 3
+    },
+    {
+      "id": "bridge-plane",
+      "order": 1,
+      "label": {
+        "zh": "2. 本地 / 企业 Bridge 中间件平面（Node.js / TypeScript Bridge）",
+        "en": "2. Local / Enterprise Bridge Middleware Plane"
+      },
+      "columns": 3
+    },
+    {
+      "id": "copilot-plane",
+      "order": 2,
+      "label": {
+        "zh": "3. Microsoft Copilot Studio 运行与数据平面（Harness Runtime & Data）",
+        "en": "3. Microsoft Copilot Studio Runtime & Data Plane"
+      },
+      "columns": 3
+    }
+  ],
+  "nodes": [
+    {
+      "id": "feishu-client",
+      "layer": 0,
+      "order": 0,
+      "group": "feishu-plane",
+      "role": "actor",
+      "label": {
+        "zh": "飞书客户端（单聊 / 群聊 @Bot）",
+        "en": "Feishu Client (DM / Group @Bot)"
+      },
+      "detail": {
+        "zh": "发起自然语言请求、接收流式卡片与沙箱附件",
+        "en": "Sends prompts; renders streaming cards and files"
+      },
+      "gridRow": 0,
+      "gridColumn": 0
+    },
+    {
+      "id": "feishu-ws",
+      "layer": 0,
+      "order": 1,
+      "group": "feishu-plane",
+      "role": "interface",
+      "label": {
+        "zh": "开放平台 WebSocket 长连接网关",
+        "en": "Open Platform WebSocket Gateway"
+      },
+      "detail": {
+        "zh": "免公网域名推送 im.message.receive_v1 事件",
+        "en": "Pushes im.message.receive_v1 without public URL"
+      },
+      "gridRow": 0,
+      "gridColumn": 1
+    },
+    {
+      "id": "feishu-cardkit",
+      "layer": 0,
+      "order": 2,
+      "group": "feishu-plane",
+      "role": "interface",
+      "label": {
+        "zh": "CardKit v1 流式卡片与文件 API",
+        "en": "CardKit v1 Streaming & File API"
+      },
+      "detail": {
+        "zh": "streaming_mode 增量刷新 Markdown，结束关闭流式",
+        "en": "Streams Markdown updates; closes streaming_mode"
+      },
+      "gridRow": 0,
+      "gridColumn": 2
+    },
+    {
+      "id": "bridge-ingress",
+      "layer": 1,
+      "order": 0,
+      "group": "bridge-plane",
+      "role": "control",
+      "label": {
+        "zh": "事件幂等去重与 <3s 异步派发",
+        "en": "Idempotent Dedupe & <3s Async ACK"
+      },
+      "detail": {
+        "zh": "按 message_id 去重并立刻 ACK，隔离长推理延迟",
+        "en": "Deduplicates message_id and ACKs within 3s SLA"
+      },
+      "gridRow": 0,
+      "gridColumn": 0
+    },
+    {
+      "id": "bridge-auth",
+      "layer": 1,
+      "order": 1,
+      "group": "bridge-plane",
+      "role": "required",
+      "label": {
+        "zh": "Entra ID 令牌治理（Delegated / S2S）",
+        "en": "Entra ID Auth (Delegated / S2S)"
+      },
+      "detail": {
+        "zh": "MSAL 缓存按用户委托或 S2S 获取 Invoke 令牌",
+        "en": "Acquires CopilotStudio.Copilots.Invoke JWT via MSAL"
+      },
+      "gridRow": 0,
+      "gridColumn": 1
+    },
+    {
+      "id": "bridge-stream",
+      "layer": 1,
+      "order": 2,
+      "group": "bridge-plane",
+      "role": "control",
+      "label": {
+        "zh": "会话映射与 SSE Activity 流解析",
+        "en": "Session Map & SSE Activity Parser"
+      },
+      "detail": {
+        "zh": "chat_id:thread ↔ conv_id；拆分步骤、思考与正文",
+        "en": "Maps thread to conv_id; parses steps and deltas"
+      },
+      "gridRow": 0,
+      "gridColumn": 2
+    },
+    {
+      "id": "d2e-endpoint",
+      "layer": 2,
+      "order": 0,
+      "group": "copilot-plane",
+      "role": "interface",
+      "label": {
+        "zh": "Direct-to-Engine 3p 运行时端点",
+        "en": "Direct-to-Engine 3p Endpoint"
+      },
+      "detail": {
+        "zh": "agenticruntime/3p/.../bots/<schema>?api-version=1",
+        "en": "agenticruntime/3p/.../bots/<schema>?api-version=1"
+      },
+      "gridRow": 0,
+      "gridColumn": 0
+    },
+    {
+      "id": "copilot-harness",
+      "layer": 2,
+      "order": 1,
+      "group": "copilot-plane",
+      "role": "required",
+      "label": {
+        "zh": "Microsoft Copilot Harness 推理循环",
+        "en": "Microsoft Copilot Harness Loop"
+      },
+      "detail": {
+        "zh": "Thought → Action → Observe；驱动 Skills 与沙箱",
+        "en": "Thought-Action-Observe loop with Skills & Sandbox"
+      },
+      "gridRow": 0,
+      "gridColumn": 1
+    },
+    {
+      "id": "dataverse-mcp",
+      "layer": 2,
+      "order": 2,
+      "group": "copilot-plane",
+      "role": "data",
+      "label": {
+        "zh": "Dataverse MCP、日历与连接智能体",
+        "en": "Dataverse MCP, Calendar & Connected Agents"
+      },
+      "detail": {
+        "zh": "按签名用户范围读写商机、拜访记录与日程",
+        "en": "Scoped CRM records, activities & calendar tools"
+      },
+      "gridRow": 0,
+      "gridColumn": 2
+    }
+  ],
+  "edges": [
+    {
+      "from": "feishu-client",
+      "to": "feishu-ws",
+      "label": {
+        "zh": "用户提问",
+        "en": "Prompt"
+      }
+    },
+    {
+      "from": "feishu-ws",
+      "to": "bridge-ingress",
+      "label": {
+        "zh": "WS 事件推送",
+        "en": "WS Event"
+      }
+    },
+    {
+      "from": "bridge-ingress",
+      "to": "bridge-auth",
+      "label": {
+        "zh": "获取令牌",
+        "en": "Get JWT"
+      }
+    },
+    {
+      "from": "bridge-auth",
+      "to": "d2e-endpoint",
+      "label": {
+        "zh": "Bearer JWT + SSE",
+        "en": "Bearer JWT + SSE"
+      }
+    },
+    {
+      "from": "d2e-endpoint",
+      "to": "copilot-harness",
+      "label": {
+        "zh": "启动/续接会话",
+        "en": "Turn Stream"
+      }
+    },
+    {
+      "from": "copilot-harness",
+      "to": "dataverse-mcp",
+      "label": {
+        "zh": "工具与知识调用",
+        "en": "Tool / MCP Call"
+      }
+    },
+    {
+      "from": "copilot-harness",
+      "to": "bridge-stream",
+      "label": {
+        "zh": "流式 Activity 回传",
+        "en": "Activity Stream"
+      }
+    },
+    {
+      "from": "bridge-stream",
+      "to": "feishu-cardkit",
+      "label": {
+        "zh": "节流刷新卡片",
+        "en": "Throttled Patch"
+      }
+    },
+    {
+      "from": "feishu-cardkit",
+      "to": "feishu-client",
+      "label": {
+        "zh": "渲染结果",
+        "en": "Rendered Reply"
+      }
+    }
+  ]
+}
