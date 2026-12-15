@@ -705,7 +705,56 @@ app.post("/v1/conversations/:id/turns", authenticateCaller, async (req, res) => 
 
 > **工程呈现边界**：因托管引擎转录不可见系统提示词长度、Prompt Cache 命中率与内部隐藏子流，实测热启动 WAPE 收敛在 **35%–40%**。外部前端应像 Copilot Studio Preview 一样将实时数值展示为 **点估计 + 区间（热启动 `±35%` / 冷启动 `±50%`）** 并提示“次日以 PPAC 实账为准”（前端可点击 `Est. ~X.X Cr` 弹出 KaTeX 公式与各要素占比浮窗，便于研发与业务团队核查工具调用与推理轮次对额度的影响）；若需 0% Token 误差，则须将 Agent 模型切换至 **BYOM（Azure AI Foundry）+ Azure APIM AI Gateway**。 || **Operational Boundary**: Because hosted transcripts omit system-prompt size, prompt-cache hit ratios, and hidden sub-flows, warm out-of-sample WAPE converges around **35%–40%**. External UIs should display **point estimate + confidence band (`±35%` warm / `±50%` cold)** labeled as near-real-time approximations reconciled T+1 via PPAC (clicking `Est. ~X.X Cr` can open a KaTeX + Markdown breakdown popover showing component shares); workloads requiring 0% token error must route through **BYOM (Azure AI Foundry) + Azure APIM AI Gateway**.
 
-## #reconciliation-math 08 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
+## #official-conversation-credit-api 08 / Runtime Credit Consumption API :: 官方运行时单会话 Credit 查询接口（`credit-consumption?api-version=1`）与隐藏委托 Scope 实战 || Runtime Per-Conversation Credit Endpoint (`credit-consumption?api-version=1`) & Delegated Auth Practice
+
+除了在客户端基于 SSE 事件做 M2/M3 估算，Copilot Studio 运行时还暴露了一个只读单会话累计额度接口（与 Preview 界面右上角近实时提示同源），同时覆盖 **Preview（`pva-studio`）** 与 **正式已发布会话（如 `pva-published-engine-direct`、`pva-engine-direct`）**： || Beyond client-side M2/M3 SSE estimation, the Copilot Studio runtime also exposes a read-only per-conversation cumulative credit endpoint (backing the Preview indicator) that works for both **Preview (`pva-studio`)** and **published channels (`pva-published-engine-direct`, `pva-engine-direct`)**:
+
+```http
+GET https://{envDomain}.environment.api.powerplatform.com/copilotstudio/agenticruntime/bots/{botSchemaName}/channels/{channelId}/conversations/{conversationId}/credit-consumption?api-version=1
+Authorization: Bearer <delegatedAccessToken>
+```
+
+```json
+// 实测 HTTP 200 响应结构（注意字段名为 consumedCredits，且需强校验 conversationId 一致性）
+{
+  "conversationId": "35d17af1-3843-4641-a5ab-9467f1c05fcd",
+  "serviceId": "3ff953c8-0852-4bb1-b1df-1d2bb342e49a",
+  "consumedCredits": 5.992514695328711
+}
+```
+
+### 认证机制、隐藏委托 Scope 与后台统一网关整合 || Authentication Mechanics, Hidden Delegated Scope & Gateway Integration
+
+| 验证维度 || Verification Aspect | 实测现象与根因 || Live Finding & Root Cause | 工程落地约束 || Engineering Guardrail |
+| --- | --- | --- |
+| **401 `MISE12034` 认证失败** || **401 `MISE12034`** | 缺少 `Authorization: Bearer` 头（如 CMR 浏览器前端直调，官方 `@microsoft/cmr-apps/auth` 不暴露原始 Token）或误传 Dataverse Org 受众令牌时触发。 || Missing `Authorization: Bearer` header (CMR `@microsoft/cmr-apps/auth` never exposes raw tokens) or wrong audience (Dataverse Org token). | 必须携带受众为 `https://api.powerplatform.com` 的有效令牌，生产环境经后台委托网关中转。 || Must carry `https://api.powerplatform.com` audience token via a delegated backend gateway. |
+| **隐藏委托 Scope 的获取方式** || **Obtaining the Hidden Delegated Scope** | Power Platform API (`8578e004-a5c6-46e7-913e-12f58912df43`) 门户权限列表未展示 `PowerVirtualAgents.Tokens.Read`，第一方工具（如 Azure CLI）申请会报 `AADSTS65002`；但**自建第三方 Entra Public Client 应用**（开启 `Allow public client flows`）在 MSAL 登录时显式请求 `https://api.powerplatform.com/PowerVirtualAgents.Tokens.Read`，经用户/管理员同意后即可签发有效委托令牌并命中 **HTTP 200**。 || `PowerVirtualAgents.Tokens.Read` is hidden in the portal picker and blocked for first-party CLIs (`AADSTS65002`), yet a **custom third-party Entra Public Client app** (`Allow public client flows = Yes`) explicitly requesting `https://api.powerplatform.com/PowerVirtualAgents.Tokens.Read` during MSAL sign-in obtains a valid delegated token and succeeds with **HTTP 200**. | 仅有普通 D2E 权限（`CopilotStudio.Copilots.Invoke`）会报 `HTTP 403 InsufficientDelegatedPermissions`；须单独显式请求该委托 Scope，切勿与 `/.default` 混在同一次数组请求中。 || Do not rely on `CopilotStudio.Copilots.Invoke` alone (403) and never combine explicit scopes with `/.default` in the same MSAL request array. |
+| **纯应用身份（App-only）边界** || **App-Only (`client_credentials`) Boundary** | 使用同一自建应用的 Client ID + Secret 走 `client_credentials`（即使配置 Dataverse `System Administrator` 与 Power Platform Reader）对已知有效会话仍返回 **HTTP 404**。 || `client_credentials` tokens return **HTTP 404** on valid conversations even with Dataverse `System Administrator` and Power Platform Reader roles. | 仅使用 **Delegated 用户委托身份**（网关加密 MSAL 缓存 + `refresh_token` 静默续期），不伪称支持纯应用身份。 || Use **Delegated user identity** with encrypted token cache + silent refresh; do not assume app-only support. |
+| **故障与空响应防护** || **Fail-Closed Validation** | 渠道不匹配返回 404，部分上下文返回 200 但正文只有 `conversationId`/`serviceId` 缺少 `consumedCredits`。 || Channel mismatches return 404; some contexts return 200 without `consumedCredits`. | **404 与缺 `consumedCredits` 的 200 绝不可当作 `0`**；同时强校验 `response.conversationId === requestedConversationId`，并把该数值与本地 M2 `Est.` 并排对标、次日以 PPAC 终账为准。 || Never coerce 404 or missing `consumedCredits` to `0`; assert `conversationId` equality, compare alongside local M2 `Est.`, and settle T+1 via PPAC. |
+
+```javascript
+// 4) 后台统一网关暴露 GET /v1/conversations/:id/credits（不泄露上游 conversationId，失败绝不返 0）
+app.get("/v1/conversations/:id/credits", authenticateCaller, async (req, res) => {
+  const conv = await conversationStore.get(req.params.id, req.caller.subject);
+  const channelId = String(req.query.channelId || "pva-published-engine-direct").trim();
+  const token = await delegatedIdentity.acquireToken({
+    scope: "https://api.powerplatform.com/PowerVirtualAgents.Tokens.Read",
+  });
+  const url = `${environmentHost}/copilotstudio/agenticruntime/bots/${encodeURIComponent(schemaName)}`
+    + `/channels/${encodeURIComponent(channelId)}/conversations/${encodeURIComponent(conv.upstreamConversationId)}`
+    + `/credit-consumption?api-version=1`;
+  const upstream = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+  if (!upstream.ok) return res.status(upstream.status === 404 ? 404 : 502).json({ error: `HTTP_${upstream.status}` });
+  const body = await upstream.json();
+  const consumed = Number(body?.consumedCredits);
+  if (!Number.isFinite(consumed) || consumed < 0 || (body?.conversationId && body.conversationId !== conv.upstreamConversationId)) {
+    return res.status(502).json({ error: "CREDIT_PAYLOAD_INVALID" });
+  }
+  res.json({ conversationId: conv.id, consumedCredits: consumed, serviceId: body.serviceId ?? null, channelId, source: "official_runtime_estimate" });
+});
+```
+
+## #reconciliation-math 09 / Slice Reconciliation & LRM Math :: 双轨切片对账与定点数强平账算法 || Per-Slice Dual-Track Reconciliation & Largest Remainder Math
 
 在财务分账场景中，最致命的错误是用全局系数 `全租户官方总额 / 全租户微观总额` 直接放大个人消耗（在本租户实测中会触发 38.35× 失真，把无关环境的 Flow 账单全摊给少数交互员工）。本系统在核心引擎中强制按 `(Environment, Agent, Date)` 最小原子切片执行对账： || The single most dangerous FinOps bug is scaling users by a tenant-wide ratio (`Total Official / Total Micro`), which in our live tenant inflated individual users by 38.35x with unrelated Flow bills. Our reconciler enforces strict per-`(Environment, Agent, Date)` slice accounting:
 
@@ -729,7 +778,7 @@ $$
 
 此外，分账策略表 `cc_chargebackpolicy` 支持按生效日期区间动态解析三级优先级：**① `AgentSpecific`（含权重之和强校验为 `1.0 ± 0.0001` 的 `FixedRatioSplit` 跨部门固定拆账）➔ ② `EnvironmentDefault` ➔ ③ `TenantGlobal`**，最终导出包含 16 个标准财务字段的月度结算 CSV。 || Chargeback policies in `cc_chargebackpolicy` resolve across three effective-dated priority tiers—**1. `AgentSpecific` (including `FixedRatioSplit` validated to sum to `1.0 ± 0.0001`), 2. `EnvironmentDefault`, and 3. `TenantGlobal`**—exporting a reconciled 16-column monthly settlement CSV.
 
-## #dataverse-schema 09 / Dataverse 7-Table Schema & ER Model :: 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型 || Seven-Table Dataverse Schema & ER Model for Credit Persistence & Scheme A Staging
+## #dataverse-schema 10 / Dataverse 7-Table Schema & ER Model :: 持久化 Credit 账目与方案 A 映射的 7 张 Dataverse 表结构与 ER 模型 || Seven-Table Dataverse Schema & ER Model for Credit Persistence & Scheme A Staging
 
 为将上游 T+1 官方账单、子环境转录摘要、组织维度、分账策略与方案 A 外部网关会话映射统一持久化在 Target Env Dataverse 中，采用单一 Power Platform Solution（`CopilotCreditAnalysisDashboard`，专属 Publisher 前缀 `cc_`，选项集前缀 `86420`）集中托管以下 **7 张核心表、7 个业务自然键（Alternate Key）与 9 条 1:N 关系**。全部额度字段统一使用 `Decimal(18,4)` 定点数精度，且中心库默认零对话正文存储 [4][5]。 || To persist T+1 official ledgers, child transcript summaries, user/org mappings, chargeback policies, and Scheme A external gateway mappings inside Target Env Dataverse, consolidate all **7 tables, 7 Alternate Keys, and 9 one-to-many relationships** under a single Power Platform Solution (`CopilotCreditAnalysisDashboard`, publisher prefix `cc_`, option prefix `86420`). Every credit column uses fixed-point `Decimal(18,4)` precision, and the central hub stores zero raw chat text [4][5].
 
@@ -797,7 +846,7 @@ $$
 | `cc_externalsessionmap` · `cc_external_user_id` / `cc_display_name` / `cc_dept_level1` / `cc_dept_level2` / `cc_cost_center_code` | `String(100/128/128/128/64)` | L2 可选，余 4 项必填 || 4 Req / 1 Opt | 外部调用者唯一键（`EXT_*`）、姓名、一/二级部门与分账成本中心 || External caller ID (`EXT_*`), display name, org hierarchy & cost center |
 | `cc_externalsessionmap` · `cc_attribution_status` / `cc_mapped_at_utc` | `Choice` (`864200110–12`) / `DateTime` | 必填 · 状态/水位索引 || Required · Index | 匹配状态（`PendingSync` / `Matched` / `Unmatched`）与网关登记 UTC 时间 || Match status (`PendingSync` / `Matched` / `Unmatched`) & gateway UTC timestamp |
 
-## #cmr-implementation 10 / Official Copilot Managed Runtime Delivery :: 官方 Copilot Managed Runtime 工程落地与发布实践 || Official Copilot Managed Runtime Delivery & Release Practice
+## #cmr-implementation 11 / Official Copilot Managed Runtime Delivery :: 官方 Copilot Managed Runtime 工程落地与发布实践 || Official Copilot Managed Runtime Delivery & Release Practice
 
 在 Target Env 宿主层，项目严格执行**底座供给与前端发布双轨解耦**，全部资产遵循官方 **Copilot Managed Runtime（CMR）** 规范，严禁退回传统 Dataverse HTML WebResource 或 Power Apps Code Apps [5][6]： || At the Target Env hosting layer, schema provisioning and routine app deployment stay strictly decoupled under the official **Copilot Managed Runtime (CMR)** architecture—avoiding legacy Dataverse HTML WebResources and Power Apps Code Apps [5][6]:
 
@@ -808,7 +857,7 @@ $$
 | **防静默截断与真实 RBAC** || **Pagination & Live RBAC** | 所有 6 张表查询携带精准 `$select`、`$top=500` 及 500 页超限显式报错；托管态实时联查 `systemusers` + `systemuserroles_association` 判定 `CC - FinOps Admin` / `System Administrator` vs `CC - Department Viewer` | 杜绝分页静默截断导致账单偏少；角色查询异常时 fail-closed 降级为只读部门视图，阻止普通查看者读取原始对话上下文 |
 | **可靠发布流水线** || **Reliable CMR Release Flow** | 日常发版执行单测与构建 ➔ 推送干净单父线性提交（规避平台托管 Git 对多父无关历史合并触发 `RepositorySize` Hook 超时）➔ `ms app deploy --commit <sha>` ➔ 线上只读冒烟探活 [6] | Live URL 永久固定，构建失败不影响现网版本；企业团队演进至生产级 CI/CD 时可切换 GitHub Enterprise Cloud 或启用外部产物部署配合 GitHub Actions [6][8] |
 
-## #audit-pitfalls 11 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
+## #audit-pitfalls 12 / Production Audit Pitfalls :: 真实租户审计复盘：6 类极易导致 Credit 统计失真的陷阱 || Live Tenant Audit: Six Pitfalls That Distort Credit Accounting
 
 以下 6 类问题是我们在真实多环境数据核对中逐一定位并已通过自动化单测锁定的典型缺陷，可供企业自建 Copilot FinOps 平台时直接对照规避： || The six defects below were identified during live multi-environment telemetry reconciliation and locked behind automated regression tests so enterprise FinOps teams can avoid them upfront:
 
